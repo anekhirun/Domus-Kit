@@ -1,8 +1,8 @@
-#          --- Custom Partition Table for HomeSpan ---
+#          --- Custom Partition Table for DomusKit ---
 #
 # Similar to min_spiffs, except that the 128K SPIFF block at the end
 # is replaced by a 128K NVS block, and the initial 20K NVS block
-# is no longer used.  This is because HomeSpan defaults to using whatever
+# is no longer used.  This is because DomusKit defaults to using whatever
 # partition is named "nvs" for NVS storage and will thus ignore the partition
 # named "unused_nvs".
 #

@@ -13,7 +13,7 @@ This is possible because the QR Code includes a 4-character *Setup ID* that is u
 
 DomusKit supports pairing with QR Codes and uses "DKIT" as its default *Setup ID*.  However, if you have more than one device that you intend on pairing with a QR Code, you'll need to enure each has a unique *Setup ID*.  You can change the *Setup ID* on your device in one of two ways:
 
-* Store a new code in the device NVS by typing 'Q \<code\>' into the DomusKit [Command Line Interface](https://github.com/HomeSpan/HomeSpan/blob/master/docs/CLI.md); or
+* Store a new code in the device NVS by typing 'Q \<code\>' into the DomusKit [Command Line Interface](https://github.com/anekhirun/Domus-Kit/blob/master/docs/CLI.md); or
 * Specify the QR *Setup ID* directly in your sketch using the method `domusKit.setQRID(const char *ID)`.
   
 The order of preference is as follows:  If your sketch contains a call to `domusKit.setQRID(const char *ID)`, the specified ID is used.  If not, DomusKit will instead search the NVS for a stored *Setup ID*.  If not found, DomusKit defaults to using "DKIT" as the *Setup ID*.
@@ -22,7 +22,7 @@ Note that if you do not intend on pairing your devices with QR Codes, it is fine
 
 ### Creating Scannable QR Codes
 
-Just as you can create your own scannable tag based on a DomusKit device's *Setup Code* (see the [DomusKit User Guide](https://github.com/HomeSpan/HomeSpan/blob/master/docs/UserGuide.md#creating-a-scannable-tag), you can also create your own scannable QR Code for pairing a DomusKit device.  Perhaps the easiest method is to use Apple's HomeKit QR Code generator including with its [HomeKit Accessory Simulator](https://developer.apple.com/documentation/homekit/testing_your_app_with_the_homekit_accessory_simulator) add-on for Xcode.
+Just as you can create your own scannable tag based on a DomusKit device's *Setup Code* (see the [DomusKit User Guide](https://github.com/anekhirun/Domus-Kit/blob/master/docs/UserGuide.md#creating-a-scannable-tag), you can also create your own scannable QR Code for pairing a DomusKit device.  Perhaps the easiest method is to use Apple's HomeKit QR Code generator including with its [HomeKit Accessory Simulator](https://developer.apple.com/documentation/homekit/testing_your_app_with_the_homekit_accessory_simulator) add-on for Xcode.
 
 ![QR Code Generator](images/QRCode.png)
 
@@ -32,7 +32,7 @@ As shown above, the Simulator's QR Code Generator requires the input of the foll
 * **Reserved**.  Always set this to zero, else the Home App will not recognize the QR Code.
 * **Category**.  Set this to match the Category of your DomusKit device (e.g. Lightbulb, Fan, Door Lock).  Note the Home App only uses this for display purposes when you first scan the QR Code.  The Home App does not actually check that the Category listed in the QR Code matches the Category of the device you are pairing.
 * **Setup Flags**.  These flags provide information on which methods of pairing are supported by a HomeKit device.  DomusKit only supports IP Pairing, so you check that box and leave the other two blank.  However, it does not seem to matter which boxes (if any) you check since the Home App does not appear to use this information for anything.
-* **Setup Code**.  This is the 8-digit *Setup Code* you set for your device using either the [DomusKit Command-Line Interface (CLI)](https://github.com/HomeSpan/HomeSpan/blob/master/docs/CLI.md) or [DomusKit's WiFi Setup Web Page](https://github.com/HomeSpan/HomeSpan/blob/master/docs/UserGuide.md#setting-homespans-wifi-credentials-and-setup-code).  Note the code shown in the above screenshot is the default DomusKit uses if you do not set your own.
+* **Setup Code**.  This is the 8-digit *Setup Code* you set for your device using either the [DomusKit Command-Line Interface (CLI)](https://github.com/anekhirun/Domus-Kit/blob/master/docs/CLI.md) or [DomusKit's WiFi Setup Web Page](https://github.com/anekhirun/Domus-Kit/blob/master/docs/UserGuide.md#setting-domuskits-wifi-credentials-and-setup-code).  Note the code shown in the above screenshot is the default DomusKit uses if you do not set your own.
 * **Setup ID**.  This is the 4-character *Setup ID* you set for your DomusKit device from within your sketch using the method `domusKit.setQRID(const char *id)`.  If you do not specify a QR Setup ID in your sketch, DomusKit uses a default value of "DKIT" (as shown in the example above) unless you've updated the default for this device via the [CLI](CLI.md) using the 'Q' command.  Note case matters!  DKIT is not the same as "dkit".
 * **Setup Payload**.  This is the output that results from the above inputs, and is the text that is represented by the QR Code shown.  The Setup Payload for a HomeKit device always begins with "X-HM://", followed by 9 alphanumeric characters, and ending with the *Setup ID* in plain text.  If you've not changed DomusKit's default *Setup Code* or *Setup ID*, you can pair your device by scanning this graphic with the Home App.  Even easier is to scan it right from your camera - your iPhone will recognize that this is a HomeKit QR Code and open the Home App for you.
 

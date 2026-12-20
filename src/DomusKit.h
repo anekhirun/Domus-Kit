@@ -519,7 +519,7 @@ class Span{
     return(*this);
   }
   Span& setWebLogCallback(void (*f)(String &)){weblogCallback=f;return(*this);}
-  Span& setWebLogFavicon(const char *favicon=DEFAULT_FAVICON){free(webLog.faviconURL);webLog.faviconURL=NULL;asprintf(&webLog.faviconURL,"%s",favicon);return(*this);}
+  Span& setWebLogFavicon(const char *favicon=DEFAULT_FAVICON){free(webLog.faviconURL);webLog.faviconURL=NULL;if(favicon && strlen(favicon)>0)asprintf(&webLog.faviconURL,"%s",favicon);return(*this);}
   void getWebLog(void (*f)(const char *, void *), void *);
   void getWebLogJSON(void (*f)(const char *, void *), void *user_data);
   void assumeTimeAcquired(){webLog.timeInit=true;}

@@ -52,7 +52,7 @@
 
 #define     DEFAULT_WEBLOG_URL        "status"            // change with optional fourth argument in domusKit.enableWebLog()
 
-#define     DEFAULT_FAVICON           "https://raw.githubusercontent.com/HomeSpan/HomeSpan/refs/heads/master/docs/images/HomeSpanLogo.png"
+#define     DEFAULT_FAVICON           ""
 
 #define     DEFAULT_LOW_MEM_THRESHOLD     20000           // default low watermark memory (for internal RAM) threshold that triggers warning
 

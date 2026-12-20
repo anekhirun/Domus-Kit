@@ -61,7 +61,7 @@ void setup() {
   // any other methods or class-specific variables you need to fully operate complex devices.  Most importantly, the derived class can take arguments
   // so that you can make them more generic, re-use them multiple times (as will be seen below), and convert them to standalone modules (also shown below).
 
-  // Any of the HomeKit Services implemented by DomusKit (see https://github.com/HomeSpan/HomeSpan/blob/master/docs/ServiceList.md) can be used as the
+  // Any of the HomeKit Services implemented by DomusKit (see https://github.com/anekhirun/Domus-Kit/blob/master/docs/ServiceList.md) can be used as the
   // parent for a derived Service.
 
   // We begin by repeating nearly the same code from Example 1, but with a few key changes. For ease of reading, all prior comments have been removed

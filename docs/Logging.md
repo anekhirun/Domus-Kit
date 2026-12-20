@@ -104,7 +104,7 @@ To add your own data to the table, simply place it the String *htmlText* by addi
 ```C++
 void extraData(String &r){
   r="<tr><td>Free DRAM:</td><td>" + String(esp_get_free_internal_heap_size()) + " bytes</td></tr>\n" +
-    "</table><p><a href=\"https://github.com/anekhirun/DomusKit\">Click Here to Access DomusKit Repo</a></p>";
+    "</table><p><a href=\"https://github.com/anekhirun/Domus-Kit\">Click Here to Access DomusKit Repo</a></p>";
 }
 ```
 
@@ -112,7 +112,7 @@ To embed this custom HTML text in the Web Log, call `domusKit.setWebLogCallback(
 
 ### Adding a Web Log Favicon
 
-You can add a favicon to the Web Log that is displayed by your browser in its tabs, bookmarks, and reading lists, as well as in the browser bar itself.  To add a favicon, call `domusKit.setWebLogFavicon(const char *faviconURL)` from your sketch, where *faviconURL* points to a hosted image in **PNG format** that contains your favicon.  Most browsers support PNG-formatted favicons and will re-scale the image automatically as needed.  If you call `setWebLogFavicon()` without any argument DomusKit will default to using the standard DomusKit logo found at:
+You can add a favicon to the Web Log that is displayed by your browser in its tabs, bookmarks, and reading lists, as well as in the browser bar itself.  To add a favicon, call `domusKit.setWebLogFavicon(const char *faviconURL)` from your sketch, where *faviconURL* points to a hosted image in **PNG format** that contains your favicon.  Most browsers support PNG-formatted favicons and will re-scale the image automatically as needed.  Calling `setWebLogFavicon()` without an argument (or with an empty string) removes the favicon and emits no favicon link in the Web Log HTML. You can use the standard DomusKit logo hosted at:
 * https://raw.githubusercontent.com/HomeSpan/HomeSpan/refs/heads/master/docs/images/HomeSpanLogo.png
   
 For a version of the DomusKit logo re-centered on a white background, set *faviconURL* to:

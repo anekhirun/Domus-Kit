@@ -6,7 +6,9 @@ DomusKit provides a microcontroller-focused implementation of Apple's HomeKit Ac
 
 ### Credits & License
 
-DomusKit is built upon [HomeSpan](https://github.com/HomeSpan/HomeSpan) by Gregg E. Berman (MIT License). Legacy sketches using `#include "HomeSpan.h"` remain supported via the compatibility shim.
+DomusKit is developed and maintained by **Rattapon A.** ([https://github.com/anekhirun/Domus-Kit](https://github.com/anekhirun/Domus-Kit)).
+
+DomusKit is distributed under the MIT License. It is built upon [HomeSpan](https://github.com/HomeSpan/HomeSpan) by Gregg E. Berman and retains the original upstream MIT copyright notice (`Copyright (c) 2020-2026 Gregg E. Berman`). DomusKit modifications are Copyright (c) 2026 Rattapon A. See [LICENSE](LICENSE) for the full license text.
 
 ### Requirements
 
@@ -83,7 +85,6 @@ DomusKit is built upon [HomeSpan](https://github.com/HomeSpan/HomeSpan) by Gregg
   * hardened security, PSRAM support, and dynamic Ethernet/Wi-Fi fallback
   * external CSS URI support and JSON diagnostics (`format=json`) in the integrated Web Log
   * multi-admin pairing window and 3-8 byte Pixel IC support
-  * backward-compatible `HomeSpan.h` compatibility shim for legacy sketches (see Credits & License above)
 
 See the upstream [HomeSpan Releases](https://github.com/HomeSpan/HomeSpan/releases) for the history of changes inherited from HomeSpan.
 
@@ -112,7 +113,7 @@ DomusKit includes the following documentation:
 * [DomusKit Message Logging](docs/Logging.md) - how to generate log messages for display on the Arduino Serial Monitor as well as optionally posted to an integrated Web Log page
 * [DomusKit TLV8 Characteristics](docs/TLV8.md) - classes and methods for creating TLV8 objects to use with TLV8-based Characteristics
 * [DomusKit Device Cloning](docs/Cloning.md) - seamlessly swap a broken device for a new one without needing to re-pair and lose HomeKit automations
-* [DomusKit Projects](https://github.com/topics/homespan) - real-world applications of the DomusKit Library
+* [DomusKit Projects](https://github.com/topics/domuskit) - real-world applications of the DomusKit Library
 * [DomusKit FAQ](docs/FAQ.md) - answers to frequently-asked questions
 * [Solutions to Common Problems](docs/Solutions.md) - resolutions to some common problems when using/compiling DomusKit
 * [DomusKit Reference Sketches](https://github.com/HomeSpan/HomeSpanReferenceSketches) - a collection of self-contained Reference Sketches showcasing some of the more complex HomeKit Services, such as Thermostats and Irrigation Systems
@@ -140,10 +141,8 @@ There are no plans to make DomusKit compatible with Matter since DomusKit was st
 
 ### Feedback or Questions?
 
-Please post bug reports or other problems with DomusKit to the [Issues Board](https://github.com/anekhirun/DomusKit/issues).  Please post all other questions about DomusKit (use, functionality, specs, examples, etc.) or any ideas or recommendations you may have for new functionality, or any general feedback about DomusKit or HomeKit, to the [Discussion Board](https://github.com/anekhirun/DomusKit/discussions).  For general questions or feedback not related to a specific DomusKit issue or function, you can email the maintainer directly at [anekhirun01@gmail.com](mailto:anekhirun01@gmail.com).
+Please post bug reports or other problems with DomusKit to the [Issues Board](https://github.com/anekhirun/Domus-Kit/issues).  Please post all other questions about DomusKit (use, functionality, specs, examples, etc.) or any ideas or recommendations you may have for new functionality, or any general feedback about DomusKit or HomeKit, to the [Discussion Board](https://github.com/anekhirun/Domus-Kit/discussions).  For general questions or feedback not related to a specific DomusKit issue or function, you can email the maintainer directly at [anekhirun01@gmail.com](mailto:anekhirun01@gmail.com).
 
 ### About the Author
 
-HomeSpan was developed and continues to be maintained and supported by Gregg Berman.  It was originally conceived to solve the pesky problem of not being able to operate an RF-controlled kitchen vent hood with Siri.  I hope you find it useful as well as fun to use.
-
-This is my second large-scale open-source project --- my first was the design of an open-source sytem for operating model railroads using nothing more than an Arduino Uno and Arduino Motor Shield to generate digital command and control (DCC) signals.  Though I have not been involved with the model railroading hobby for many years, videos showcasing my original system (dubbed DCC++), along with detailed tutorials of how it works, are still available on the [DCC++ YouTube Channel](https://www.youtube.com/@dcc2840/videos). 
+DomusKit is developed and maintained by Rattapon A. ([https://github.com/anekhirun/Domus-Kit](https://github.com/anekhirun/Domus-Kit)).  DomusKit builds upon the original [HomeSpan](https://github.com/HomeSpan/HomeSpan) library created by Gregg E. Berman and retains its upstream MIT copyright notice (see [Credits & License](#credits--license)).

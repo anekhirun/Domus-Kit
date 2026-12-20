@@ -329,7 +329,7 @@ The following **optional** `domusKit` methods enable additional features and pro
  
 * `Span& setWebLogFavicon(const char *faviconURL)`
   * adds a favicon to the DomusKit Web Log, where *faviconURL* points to a hosted **PNG** image file containing the favicon
-  * if left unspecified, *faviconURL* defaults to [docs/images/HomeSpanLogo.png](images/HomeSpanLogo.png) hosted in the master branch of this repository
+  * if left unspecified (or set to an empty string), *faviconURL* is unset and no favicon link is emitted in the Web Log HTML
   * see [Message Logging](Logging.md) for further details
 
 * `Span& setWebLogCallback(void (*func)(String &htmlText))`

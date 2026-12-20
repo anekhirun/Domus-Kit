@@ -49,7 +49,7 @@
   // and introduce the methods that actually turn the LED on and off from your Home App.
 
   // NOTE: All DomusKit examples are best understood when reviewed in conjunction with the documentation provided on the DomusKit GitHub page.
-  // See https://github.com/HomeSpan/HomeSpan for details and references.  In particular, you may want to review the DomusKit API Overview
+  // See https://github.com/anekhirun/Domus-Kit for details and references.  In particular, you may want to review the DomusKit API Overview
   // page before proceeding.
 
   // LET'S GET STARTED...
