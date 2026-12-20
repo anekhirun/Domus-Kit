@@ -267,8 +267,6 @@ void Span::pollTask() {
     auto it=hapList.emplace(hapList.begin());                                // create new HAPClient connection
     it->client=hapServer->accept();
     it->clientNumber=it->client.fd()-LWIP_SOCKET_OFFSET;
-            
-    HAPClient::pairStatus=pairState_M1;                                      // reset starting PAIR STATE (which may be needed if Accessory failed in middle of pair-setup)    
 
     LOG2("=======================================\n");
     LOG1("** Client #%d Connected (%lu sec): %s\n",it->clientNumber,millis()/1000,it->client.remoteIP().toString().c_str());
@@ -290,6 +288,7 @@ void Span::pollTask() {
       currentClient++;
     } else {
       LOG1("** Client #%d DISCONNECTED (%lu sec)\n",currentClient->clientNumber,millis()/1000);
+      HAPClient::cancelPairSetup(&*currentClient);                           // release Pair-Setup session if owned by this client
       clearNotify(&*currentClient);                                          // clear all notification requests for this connection
       currentClient=hapList.erase(currentClient);                            // remove HAPClient connection
     }

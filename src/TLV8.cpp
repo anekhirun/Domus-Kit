@@ -52,18 +52,21 @@ void tlv8_t::update(size_t addLen, const uint8_t *addVal){
 
 /////////////////////////////////////
 
-void tlv8_t::osprint(std::ostream& os) const {
+void tlv8_t::osprint(TLV8WriteFn writeFn, void *ctx) const {
 
-  uint8_t *p=val.get();       // starting pointer
-  uint8_t *pend=p+len;        // ending pointer (may equal starting if len=0)
+  const uint8_t *p=val.get();       // starting pointer
+  size_t remaining=len;
 
   do{
-    uint8_t nBytes=(pend-p)>255?255:(pend-p);   // max is 255 bytes per TLV record
-    os.write((char *)&tag,1);
-    os.write((char *)&nBytes,1);
-    os.write((char *)p,nBytes);
-    p+=nBytes;
-  } while(p<pend);
+    uint8_t nBytes=(remaining>255)?255:(uint8_t)remaining;   // max is 255 bytes per TLV record
+    writeFn(&tag,1,ctx);
+    writeFn(&nBytes,1,ctx);
+    if(nBytes>0){
+      writeFn(p,nBytes,ctx);
+      p+=nBytes;
+      remaining-=nBytes;
+    }
+  } while(remaining>0);
 }
 
 /////////////////////////////////////
@@ -290,10 +293,10 @@ void TLV8::printAll_r(String label) const{
 
 //////////////////////////////////////
 
-void TLV8::osprint(std::ostream& os, TLV8_itc it1, TLV8_itc it2) const {
+void TLV8::osprint(TLV8WriteFn writeFn, void *ctx, TLV8_itc it1, TLV8_itc it2) const {
 
   for(auto it=it1;it!=it2;it++)
-    (*it).osprint(os);
+    (*it).osprint(writeFn,ctx);
 }
 
 //////////////////////////////////////

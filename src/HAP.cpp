@@ -34,6 +34,161 @@
 #include "HAP.h"
 
 //////////////////////////////////////
+// Pair-Setup session state (owned by pairClient)
+
+static SRP6A *pairSrp=NULL;
+
+static const unsigned long PAIR_SETUP_TIMEOUT_MS=60000;
+
+void HAPClient::cancelPairSetup(HAPClient *owner){
+
+  if(owner!=NULL && pairClient!=owner)
+    return;
+
+  delete pairSrp;
+  pairSrp=NULL;
+  pairStatus=pairState_M1;
+  pairClient=NULL;
+  pairSessionStartMs=0;
+}
+
+//////////////////////////////////////
+
+boolean HAPClient::pairSessionIsActive(){
+
+  if(pairClient==NULL)
+    return false;
+
+  if((int32_t)(millis()-pairSessionStartMs)>(int32_t)PAIR_SETUP_TIMEOUT_MS)
+    return false;
+
+  for(auto it=domusKit.hapList.begin(); it!=domusKit.hapList.end(); ++it){
+    if(&*it==pairClient)
+      return pairClient->client.connected();
+  }
+
+  return false;
+}
+
+//////////////////////////////////////
+
+static void recordPairSetupFailure(){
+
+  static const unsigned long backoffSec[]={1,2,4,8,15,30};
+
+  if(HAPClient::pairFailCount<6)
+    HAPClient::pairFailCount++;
+
+  uint8_t idx=HAPClient::pairFailCount-1;
+  if(idx>5)
+    idx=5;
+
+  HAPClient::pairCooldownUntilMs=millis()+backoffSec[idx]*1000UL;
+}
+
+//////////////////////////////////////
+// Bounded socket helpers
+
+static boolean readExact(NetworkClient &client, uint8_t *dst, size_t len, uint32_t timeoutMs=500){
+
+  size_t got=0;
+  unsigned long start=millis();
+
+  while(got<len){
+    int avail=client.available();
+    if(avail>0){
+      size_t want=len-got;
+      if((size_t)avail<want)
+        want=(size_t)avail;
+      int n=client.read(dst+got,want);
+      if(n>0){
+        got+=(size_t)n;
+        continue;
+      }
+    }
+    if(!client.connected())
+      return false;
+    if((int32_t)(millis()-start)>=(int32_t)timeoutMs)
+      return false;
+    delay(1);
+  }
+  return true;
+}
+
+//////////////////////////////////////
+
+static boolean writeAll(NetworkClient &client, const uint8_t *data, size_t len, uint32_t timeoutMs=2000){
+
+  size_t sent=0;
+  unsigned long start=millis();
+
+  while(sent<len){
+    size_t written=client.write(data+sent,len-sent);
+    if(written>0){
+      sent+=written;
+      continue;
+    }
+    if(!client.connected())
+      return false;
+    if((int32_t)(millis()-start)>=(int32_t)timeoutMs)
+      return false;
+    delay(1);
+  }
+  return true;
+}
+
+//////////////////////////////////////
+// HTTP header parsing helper (Content-Length bounded to maxLen)
+
+static boolean parseContentLengthHeader(const char *header, int maxLen, int &contentLength){
+
+  contentLength=0;
+
+  const char *p=strcasestr(header,"Content-Length:");
+  if(!p)
+    return true;
+
+  p+=15;
+  while(*p==' ' || *p=='\t')
+    p++;
+
+  unsigned long val=0;
+  const char *start=p;
+  while(isdigit((unsigned char)*p)){
+    val=val*10+(unsigned long)(*p-'0');
+    if(val>(unsigned long)maxLen)
+      return false;
+    p++;
+  }
+  if(p==start)
+    return false;
+
+  contentLength=(int)val;
+  return true;
+}
+
+//////////////////////////////////////
+// Returns 1 if complete header parsed, 0 if header terminator not yet present, -1 if malformed
+
+static int parseHTTPHeader(uint8_t *httpBuf, char *&headerEnd, int &cLen, size_t &expectedLen){
+
+  char *p=strstr((char *)httpBuf,"\r\n\r\n");
+  if(!p)
+    return 0;
+
+  *p='\0';
+  headerEnd=p;
+  size_t headerLen=(size_t)(p-(char *)httpBuf);
+
+  if(!parseContentLengthHeader((char *)httpBuf,HAPClient::MAX_HTTP,cLen) ||
+     headerLen+4+(size_t)cLen>(size_t)HAPClient::MAX_HTTP)
+    return -1;
+
+  expectedLen=headerLen+4+(size_t)cLen;
+  return 1;
+}
+
+//////////////////////////////////////
 
 void HAPClient::init(){
 
@@ -127,77 +282,152 @@ void HAPClient::init(){
 
 void HAPClient::processRequest(){
 
-  int nBytes, messageSize;
+  TempBuffer<uint8_t> httpBuf(MAX_HTTP+1);         // leave room for null character added below
+  int nBytes=0;
+  char *headerEnd=NULL;
+  int cLen=0;
+  size_t expectedLen=0;
+  boolean headerParsed=false;
+  unsigned long readStart=millis();
+  const uint32_t readTimeoutMs=500;
 
-  messageSize=client.available();        
-
-  if(messageSize>MAX_HTTP){                         // exceeded maximum number of bytes allowed
-    badRequestError();
-    LOG0("\n*** ERROR:  HTTP message of %d bytes exceeds maximum allowed (%d)\n\n",messageSize,MAX_HTTP);
-    return;
-  }
- 
-  TempBuffer<uint8_t> httpBuf(messageSize+1);      // leave room for null character added below
-  
   if(cPair){                                       // expecting encrypted message
     LOG2("<<<< #### ");
     LOG2(client.remoteIP());
     LOG2(" #### <<<<\n");
 
-    nBytes=receiveEncrypted(httpBuf,messageSize);  // decrypt and return number of bytes read      
-        
+    nBytes=receiveEncrypted(httpBuf,MAX_HTTP);     // decrypt and return number of bytes read
+
     if(!nBytes){                                   // decryption failed (error message already printed in function)
-      badRequestError();              
-      return;          
+      badRequestError();
+      return;
     }
-        
-  } else {                                         // expecting plaintext message  
+
+    while(true){                                   // collect all frames needed to complete the HTTP request
+      httpBuf[nBytes]='\0';
+
+      if(!headerParsed){
+        int r=parseHTTPHeader(httpBuf,headerEnd,cLen,expectedLen);
+        if(r<0){
+          badRequestError();
+          LOG0("\n*** ERROR:  Malformed HTTP request (invalid Content-Length)\n\n");
+          return;
+        }
+        if(r>0)
+          headerParsed=true;
+      }
+
+      if(headerParsed && (size_t)nBytes>=expectedLen)
+        break;
+
+      if(nBytes>=MAX_HTTP){
+        badRequestError();
+        LOG0("\n*** ERROR:  HTTP message exceeds maximum allowed (%d)\n\n",MAX_HTTP);
+        return;
+      }
+
+      if((int32_t)(millis()-readStart)>=(int32_t)readTimeoutMs){
+        badRequestError();
+        LOG0("\n*** ERROR:  Timeout reading HTTP request\n\n");
+        return;
+      }
+
+      if(client.available()>0){
+        int prev=nBytes;
+        int got=receiveEncrypted(httpBuf,MAX_HTTP,nBytes);
+        if(!got){
+          badRequestError();
+          return;
+        }
+        nBytes=got;
+        if(nBytes==prev)
+          delay(1);
+      } else {
+        if(!client.connected()){
+          badRequestError();
+          LOG0("\n*** ERROR:  Connection closed before HTTP request complete\n\n");
+          return;
+        }
+        delay(1);
+      }
+    }
+
+  } else {                                         // expecting plaintext message
     LOG2("<<<<<<<<< ");
     LOG2(client.remoteIP());
     LOG2(" <<<<<<<<<\n");
-    
-    nBytes=client.read(httpBuf,messageSize);       // read expected number of bytes
 
-    if(nBytes!=messageSize || client.available()!=0){
-      badRequestError();
-      LOG0("\n*** ERROR:  HTTP message not read correctly.  Expected %d bytes, read %d bytes, %d bytes remaining\n\n",messageSize,nBytes,client.available());
-      return;
+    while(true){                                   // read incrementally until headers + Content-Length body complete
+      while(client.available()>0){
+        if(nBytes>=MAX_HTTP){
+          badRequestError();
+          LOG0("\n*** ERROR:  HTTP message exceeds maximum allowed (%d)\n\n",MAX_HTTP);
+          return;
+        }
+        size_t want=(size_t)MAX_HTTP-(size_t)nBytes;
+        int avail=client.available();
+        if((size_t)avail<want)
+          want=(size_t)avail;
+        int n=client.read(httpBuf.get()+nBytes,want);
+        if(n<=0)
+          break;
+        nBytes+=n;
+      }
+
+      httpBuf[nBytes]='\0';
+
+      if(!headerParsed){
+        int r=parseHTTPHeader(httpBuf,headerEnd,cLen,expectedLen);
+        if(r<0){
+          badRequestError();
+          LOG0("\n*** ERROR:  Malformed HTTP request (invalid Content-Length)\n\n");
+          return;
+        }
+        if(r>0)
+          headerParsed=true;
+      }
+
+      if(headerParsed && (size_t)nBytes>=expectedLen)
+        break;
+
+      if(nBytes>=MAX_HTTP){
+        badRequestError();
+        LOG0("\n*** ERROR:  HTTP message exceeds maximum allowed (%d)\n\n",MAX_HTTP);
+        return;
+      }
+
+      if((int32_t)(millis()-readStart)>=(int32_t)readTimeoutMs){
+        badRequestError();
+        LOG0("\n*** ERROR:  Timeout reading HTTP request\n\n");
+        return;
+      }
+
+      if(!client.connected() && client.available()==0){
+        badRequestError();
+        LOG0("\n*** ERROR:  Connection closed before HTTP request complete\n\n");
+        return;
+      }
+
+      delay(1);
     }
-               
   } // encrypted/plaintext
-      
+
   httpBuf[nBytes]='\0';   // add null character to enable string functions
-      
+
   char *body=(char *)httpBuf.get();   // char pointer to start of HTTP Body
-  char *p;                            // char pointer used for searches
-     
-  if(!(p=strstr((char *)httpBuf.get(),"\r\n\r\n"))){
+
+  if(!headerParsed || !headerEnd){
     badRequestError();
     LOG0("\n*** ERROR:  Malformed HTTP request (can't find blank line indicating end of BODY)\n\n");
-    return;      
+    return;
   }
 
-  *p='\0';                            // null-terminate end of HTTP Body to faciliate additional string processing
-  uint8_t *content=(uint8_t *)p+4;    // byte pointer to start of optional HTTP Content
-  int cLen=0;                         // length of optional HTTP Content
+  uint8_t *content=(uint8_t *)headerEnd+4;    // byte pointer to start of optional HTTP Content
 
-  if((p=strcasestr(body,"Content-Length:"))){   // Content-Length is specified
-    p+=15;
-    while(*p==' ' || *p=='\t')
-      p++;
-    char *endPtr;
-    long val=strtol(p,&endPtr,10);
-    if(endPtr==p || val<0 || val>MAX_HTTP){
-      badRequestError();
-      LOG0("\n*** ERROR:  Malformed HTTP request (invalid Content-Length)\n\n");
-      return;
-    }
-    cLen=(int)val;
-  }
   if((size_t)nBytes!=strlen(body)+4+(size_t)cLen){
     badRequestError();
     LOG0("\n*** ERROR:  Malformed HTTP request (Content-Length plus Body Length does not equal total number of bytes read)\n\n");
-    return;        
+    return;
   }
 
   LOG2(body);
@@ -350,13 +580,11 @@ void HAPClient::createHKDF(uint8_t *outputKey, uint8_t *inputKey, int inputLen, 
 
 int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
 
-  static SRP6A *srp=NULL;   // must persist across multiple calls to postPairSetupURL
-
   HAPTLV iosTLV;
   HAPTLV responseTLV;
   HAPTLV subTLV;
 
-  auto resetPairSetup = [&](){ delete srp; srp=NULL; pairStatus=pairState_M1; };
+  auto resetPairSetup = [&](){ cancelPairSetup(this); };
 
   iosTLV.unpack(content,len);
   if(domusKit.getLogLevel()>1)
@@ -385,6 +613,27 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
     return(0);
   };
 
+  if((int32_t)(millis()-pairCooldownUntilMs)<0){               // Pair-Setup brute-force cooldown active
+    LOG0("\n*** ERROR: Pair-Setup temporarily unavailable (cooling down)\n\n");
+    responseTLV.add(kTLVType_State,tlvState+1);
+    responseTLV.add(kTLVType_Error,tagError_Busy);
+    tlvRespond(responseTLV);
+    return(0);
+  }
+
+  if(pairClient!=NULL && pairClient!=this){
+    if(pairSessionIsActive()){
+      LOG0("\n*** ERROR: Pair-Setup already in progress with another client\n\n");
+      responseTLV.add(kTLVType_State,tlvState+1);
+      responseTLV.add(kTLVType_Error,tagError_Busy);
+      tlvRespond(responseTLV);
+      return(0);
+    }
+    cancelPairSetup(NULL);                                    // owner disconnected or timed out - clear stale session
+  } else if(pairClient==this && (int32_t)(millis()-pairSessionStartMs)>(int32_t)PAIR_SETUP_TIMEOUT_MS){
+    cancelPairSetup(this);
+  }
+
   LOG1("Found <M%d>.  Expected <M%d>.\n",tlvState,pairStatus);
 
   if(tlvState!=pairStatus){                                         // error: Device is not yet paired, but out-of-sequence pair-setup STATE was received
@@ -412,11 +661,14 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
         return(0);
       };
 
-      if(srp!=NULL){                                                               // delete any stale SRP instance before creating new one
-        delete srp;
-        srp=NULL;
+      pairClient=this;                                                             // claim ownership of the active Pair-Setup session
+      pairSessionStartMs=millis();
+
+      if(pairSrp!=NULL){                                                           // delete any stale SRP instance before creating new one
+        delete pairSrp;
+        pairSrp=NULL;
       }
-      srp=new SRP6A;                                                               // create instance of SRP to persist until Pairing-Setup M5 completes
+      pairSrp=new SRP6A;                                                           // create instance of SRP to persist until Pairing-Setup M5 completes
         
       TempBuffer<Verification> verifyData;                                          // retrieve verification data (should already be stored in NVS)
       size_t len=verifyData.len();
@@ -431,10 +683,11 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
       auto itPublicKey=responseTLV.add(kTLVType_PublicKey,384,NULL);                // create blank PublicKey TLV with space for 384 bytes
       responseTLV.add(kTLVType_Salt,16,verifyData.get()->salt);                     // write Salt from verification data into TLV
       
-      srp->createPublicKey(verifyData,*itPublicKey);                                // create accessory Public Key from stored verification data and write result into PublicKey TLV
+      pairSrp->createPublicKey(verifyData,*itPublicKey);                            // create accessory Public Key from stored verification data and write result into PublicKey TLV
       
       tlvRespond(responseTLV);                                                      // send response to client
       pairStatus=pairState_M3;                                                      // set next expected pair-state request from client
+      pairSessionStartMs=millis();
       return(1);
     } 
     break;
@@ -443,7 +696,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
 
       responseTLV.add(kTLVType_State,pairState_M4);                     // set State=<M4>
 
-      if(srp==NULL){
+      if(pairSrp==NULL){
         LOG0("\n*** ERROR: No active SRP session for Pair-Setup M3\n\n");
         responseTLV.add(kTLVType_Error,tagError_Unknown);
         tlvRespond(responseTLV);
@@ -462,16 +715,18 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
         return(0);
       };
 
-      if(!srp->createSessionKey(*itPublicKey,itPublicKey->getLen())){         // create session key, K, from client Public Key, A
+      if(!pairSrp->createSessionKey(*itPublicKey,itPublicKey->getLen())){    // create session key, K, from client Public Key, A
         LOG0("\n*** ERROR: Invalid `PublicKey`\n\n");
+        recordPairSetupFailure();
         responseTLV.add(kTLVType_Error,tagError_Authentication);              // set Error=Authentication
         tlvRespond(responseTLV);                                              // send response to client
         resetPairSetup();
         return(0);        
       }
 
-      if(!srp->verifyClientProof(*itClientProof)){                            // verify client Proof, M1
+      if(!pairSrp->verifyClientProof(*itClientProof)){                       // verify client Proof, M1
         LOG0("\n*** ERROR: SRP Proof Verification Failed\n\n");
+        recordPairSetupFailure();
         responseTLV.add(kTLVType_Error,tagError_Authentication);              // set Error=Authentication
         tlvRespond(responseTLV);                                              // send response to client
         resetPairSetup();
@@ -480,10 +735,11 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
 
       auto itAccProof=responseTLV.add(kTLVType_Proof,64,NULL);                // create blank accessory Proof TLV with space for 64 bytes
 
-      srp->createAccProof(*itAccProof);                                       // M1 has been successully verified; now create accessory Proof M2
+      pairSrp->createAccProof(*itAccProof);                                   // M1 has been successully verified; now create accessory Proof M2
 
       tlvRespond(responseTLV);                                                // send response to client
       pairStatus=pairState_M5;                                                // set next expected pair-state request from client
+      pairSessionStartMs=millis();
      
       return(1);        
     }
@@ -493,7 +749,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
 
       responseTLV.add(kTLVType_State,pairState_M6);                     // set State=<M6>
 
-      if(srp==NULL){
+      if(pairSrp==NULL){
         LOG0("\n*** ERROR: No active SRP session for Pair-Setup M5\n\n");
         responseTLV.add(kTLVType_Error,tagError_Unknown);
         tlvRespond(responseTLV);
@@ -519,7 +775,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
       // Note the SALT and INFO text fields used by HKDF to create this Session Key are NOT the same as those for creating iosDeviceX.
       // The iosDeviceX HKDF calculations are separate and will be performed further below with the SALT and INFO as specified in the HAP docs.
 
-      createHKDF(temp.sessionKey,srp->K,64,"Pair-Setup-Encrypt-Salt","Pair-Setup-Encrypt-Info");               // create SessionKey
+      createHKDF(temp.sessionKey,pairSrp->K,64,"Pair-Setup-Encrypt-Salt","Pair-Setup-Encrypt-Info");           // create SessionKey
 
       LOG2("------- DECRYPTING SUB-TLVS -------\n");
       
@@ -529,6 +785,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
        
       if(crypto_aead_chacha20poly1305_ietf_decrypt(decrypted, NULL, NULL, *itEncryptedData, itEncryptedData->getLen(), NULL, 0, (unsigned char *)"\x00\x00\x00\x00PS-Msg05", temp.sessionKey)==-1){          
         LOG0("\n*** ERROR: Exchange-Request Authentication Failed\n\n");
+        recordPairSetupFailure();
         responseTLV.add(kTLVType_Error,tagError_Authentication);        // set Error=Authentication
         tlvRespond(responseTLV);                                        // send response to client
         resetPairSetup();
@@ -559,7 +816,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
       // Note that the SALT and INFO text fields now match those in HAP Section 5.6.6.1
 
       TempBuffer<uint8_t> iosDeviceX(32);
-      createHKDF(iosDeviceX,srp->K,64,"Pair-Setup-Controller-Sign-Salt","Pair-Setup-Controller-Sign-Info");     // derive iosDeviceX (32 bytes) from SRP Shared Secret using HKDF 
+      createHKDF(iosDeviceX,pairSrp->K,64,"Pair-Setup-Controller-Sign-Salt","Pair-Setup-Controller-Sign-Info");   // derive iosDeviceX (32 bytes) from SRP Shared Secret using HKDF
 
       // Concatenate iosDeviceX, IOS ID, and IOS PublicKey into iosDeviceInfo
       
@@ -567,6 +824,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
 
       if(crypto_sign_verify_detached(*itSignature, iosDeviceInfo, iosDeviceInfo.len(), *itPublicKey) != 0){      // verify signature of iosDeviceInfo using iosDeviceLTPK   
         LOG0("\n*** ERROR: LPTK Signature Verification Failed\n\n");
+        recordPairSetupFailure();
         responseTLV.add(kTLVType_Error,tagError_Authentication);        // set Error=Authentication
         tlvRespond(responseTLV);                                        // send response to client
         resetPairSetup();
@@ -584,7 +842,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
       // Now perform the above steps in reverse to securely transmit the AccessoryLTPK to the Controller (HAP Section 5.6.6.2)
 
       TempBuffer<uint8_t> accessoryX(32);
-      createHKDF(accessoryX,srp->K,64,"Pair-Setup-Accessory-Sign-Salt","Pair-Setup-Accessory-Sign-Info");       // derive accessoryX from SRP Shared Secret using HKDF 
+      createHKDF(accessoryX,pairSrp->K,64,"Pair-Setup-Accessory-Sign-Salt","Pair-Setup-Accessory-Sign-Info");     // derive accessoryX from SRP Shared Secret using HKDF
       
       // Concatenate accessoryX, Accessory ID, and Accessory PublicKey into accessoryInfo
 
@@ -616,6 +874,9 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
       LOG2("---------- END SUB-TLVS! ----------\n");
       
       tlvRespond(responseTLV);                              // send response to client
+
+      pairFailCount=0;                                      // successful pairing clears brute-force backoff
+      pairCooldownUntilMs=0;
 
       resetPairSetup();                                     // delete SRP and reset Pair-Setup state
 
@@ -1495,12 +1756,17 @@ void HAPClient::tlvRespond(TLV8 &tlv8){
 
 //////////////////////////////////////
 
-int HAPClient::receiveEncrypted(uint8_t *httpBuf, int messageSize){
+int HAPClient::receiveEncrypted(uint8_t *httpBuf, int messageSize, int offset){
 
   uint8_t aad[2];
-  int nBytes=0;
+  int nBytes=offset;
 
-  while(client.read(aad,2)==2){    // read initial 2-byte AAD record
+  while(client.available()>0){    // stop cleanly when no more frame bytes are currently queued
+
+    if(!readExact(client,aad,2,500)){       // read initial 2-byte AAD record (may be fragmented across TCP packets)
+      LOG0("\n\n*** ERROR: Malformed encrypted message frame\n\n");
+      return(0);
+    }
 
     int n=aad[0]+aad[1]*256;                // compute number of bytes expected in message after decoding
 
@@ -1511,10 +1777,10 @@ int HAPClient::receiveEncrypted(uint8_t *httpBuf, int messageSize){
 
     TempBuffer<uint8_t> tBuf(n+16);      // expected number of total bytes = n bytes in encoded message + 16 bytes for appended authentication tag      
 
-    if(client.read(tBuf,tBuf.len())!=tBuf.len()){      
+    if(!readExact(client,tBuf,tBuf.len(),500)){
       LOG0("\n\n*** ERROR: Malformed encrypted message frame\n\n");
-      return(0);      
-    }                
+      return(0);
+    }
 
     if(crypto_aead_chacha20poly1305_ietf_decrypt(httpBuf+nBytes, NULL, NULL, tBuf, tBuf.len(), aad, 2, c2aNonce.get(), c2aKey)==-1){
       LOG0("\n\n*** ERROR: Can't Decrypt Message\n\n");
@@ -1648,6 +1914,7 @@ void HAPClient::tearDown(uint8_t *id){
   for(HAPClient &hc : domusKit.hapList){
     if(id==NULL || (hc.cPair && !memcmp(id,hc.cPair->ID,hap_controller_IDBYTES))){
       LOG1("*** Terminating Client #%d\n",hc.clientNumber);
+      cancelPairSetup(&hc);
       hc.cPair=NULL;
       sodium_memzero(&hc.temp,sizeof(hc.temp));
       sodium_memzero(hc.a2cKey,sizeof(hc.a2cKey));
@@ -1720,7 +1987,7 @@ void Nonce::inc(){
 //////////////////////////////////////
 //////////////////////////////////////
 
-HapOut::HapStreamBuffer::HapStreamBuffer(){
+HapOut::HapOut(){
 
   // note - must require all memory allocation to be pulled from INTERNAL heap only
 
@@ -1732,19 +1999,18 @@ HapOut::HapStreamBuffer::HapStreamBuffer(){
   ctx = (crypto_hash_sha512_state *)heap_caps_malloc(sizeof(crypto_hash_sha512_state),caps);  // space for hash context
   
   if(!buffer || !encBuf || !hash || !ctx){
-    Serial.printf("\n\n*** FATAL ERROR: Unable to allocate memory for HapStreamBuffer.  Program Halting.\n\n");
+    Serial.printf("\n\n*** FATAL ERROR: Unable to allocate memory for HapOut.  Program Halting.\n\n");
     while(1);
   }
 
   crypto_hash_sha512_init(ctx);             // initialize context 
-  setp(buffer, buffer+bufSize-1);           // assign buffer pointers
 }
 
 //////////////////////////////////////
 
-HapOut::HapStreamBuffer::~HapStreamBuffer(){
+HapOut::~HapOut(){
 
-  sync();
+  flush();
   free(buffer);
   free(encBuf);
   free(hash);
@@ -1753,9 +2019,9 @@ HapOut::HapStreamBuffer::~HapStreamBuffer(){
 
 //////////////////////////////////////
 
-void HapOut::HapStreamBuffer::flushBuffer(){
+void HapOut::flushBuffer(){
   
-  int num=pptr()-pbase();
+  size_t num=pos;
 
   byteCount+=num;
 
@@ -1773,7 +2039,10 @@ void HapOut::HapStreamBuffer::flushBuffer(){
   
   if(hapClient!=NULL){
     if(!hapClient->cPair){                        // if not encrypted 
-      hapClient->client.write(buffer,num);        // transmit data buffer
+      if(!writeAll(hapClient->client,(const uint8_t *)buffer,num)){
+        LOG0("\n*** ERROR: Failed to transmit HTTP response; closing client\n\n");
+        hapClient->client.stop();
+      }
       
     } else {                                      // if encrypted
       
@@ -1781,33 +2050,24 @@ void HapOut::HapStreamBuffer::flushBuffer(){
       encBuf[1]=num/256;
       crypto_aead_chacha20poly1305_ietf_encrypt(encBuf+2,NULL,(uint8_t *)buffer,num,encBuf,2,NULL,hapClient->a2cNonce.get(),hapClient->a2cKey);   // encrypt buffer with AAD prepended and authentication tag appended
       
-      hapClient->client.write(encBuf,num+18);     // transmit encrypted frame
-      hapClient->a2cNonce.inc();                  // increment nonce
+      if(writeAll(hapClient->client,encBuf,num+18)){ // transmit encrypted frame
+        hapClient->a2cNonce.inc();                  // increment nonce only after full frame sent
+      } else {
+        LOG0("\n*** ERROR: Failed to transmit encrypted HAP frame; closing client\n\n");
+        hapClient->client.stop();
+      }
     }
     delay(1);
   }
 
   crypto_hash_sha512_update(ctx,(uint8_t *)buffer,num);       // update hash
 
-  pbump(-num);                                                // reset buffer pointers
-}
-
-//////////////////////////////////////
-        
-std::streambuf::int_type HapOut::HapStreamBuffer::overflow(std::streambuf::int_type c){
-  
-  if(c!=EOF){
-    *pptr() = c;
-    pbump(1);
-  }
-
-  flushBuffer();
-  return(c);
+  pos=0;                                                      // reset buffer
 }
 
 //////////////////////////////////////
 
-int HapOut::HapStreamBuffer::sync(){
+HapOut& HapOut::flush(){
 
   flushBuffer();
   
@@ -1828,12 +2088,130 @@ int HapOut::HapStreamBuffer::sync(){
   crypto_hash_sha512_final(ctx,hash);    // finish SHA-512 and store hash
   crypto_hash_sha512_init(ctx);          // re-initialize context for next time
 
-  return(0);
+  return(*this);
 }
 
 //////////////////////////////////////
 
-void HapOut::HapStreamBuffer::printFormatted(char *buf, size_t nChars, size_t nsp){
+HapOut& HapOut::write(const char *data, size_t len){
+  return(write((const uint8_t *)data,len));
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::write(const uint8_t *data, size_t len){
+
+  if(data==NULL)
+    return(*this);
+
+  while(len>0){
+    if(pos>=bufSize)
+      flushBuffer();
+    size_t space=bufSize-pos;
+    size_t n=(len<space)?len:space;
+    memcpy(buffer+pos,data,n);
+    pos+=n;
+    data+=n;
+    len-=n;
+    if(pos==bufSize)
+      flushBuffer();
+  }
+
+  return(*this);
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::put(char c){
+
+  if(pos>=bufSize)
+    flushBuffer();
+
+  buffer[pos++]=c;
+
+  if(pos==bufSize)
+    flushBuffer();
+
+  return(*this);
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::writeSigned(long long v){
+  char numBuf[32];
+  int n=snprintf(numBuf,sizeof(numBuf),"%lld",v);
+  if(n>0)
+    write((const uint8_t *)numBuf,(size_t)n);
+  return(*this);
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::writeUnsigned(unsigned long long v){
+  char numBuf[32];
+  int n=snprintf(numBuf,sizeof(numBuf),"%llu",v);
+  if(n>0)
+    write((const uint8_t *)numBuf,(size_t)n);
+  return(*this);
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::operator<<(const char *s){
+  if(s)
+    write((const uint8_t *)s,strlen(s));
+  return(*this);
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::operator<<(char *s){
+  return(*this << (const char *)s);
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::operator<<(char c){
+  return(put(c));
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::operator<<(signed char v){
+  return(put((char)v));
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::operator<<(unsigned char v){
+  return(put((char)v));
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::operator<<(bool v){
+  return(put(v?'1':'0'));
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::operator<<(float v){
+  return(*this << (double)v);
+}
+
+//////////////////////////////////////
+
+HapOut& HapOut::operator<<(double v){
+  char numBuf[32];
+  int n=snprintf(numBuf,sizeof(numBuf),"%g",v);
+  if(n>0)
+    write((const uint8_t *)numBuf,(size_t)n);
+  return(*this);
+}
+
+//////////////////////////////////////
+
+void HapOut::printFormatted(char *buf, size_t nChars, size_t nsp){
   
   for(size_t i=0;i<nChars;i++){
     char c=buf[i];
@@ -1895,7 +2273,11 @@ void HapOut::HapStreamBuffer::printFormatted(char *buf, size_t nChars, size_t ns
 
 // instantiate all static HAP Client structures and data
 
-pairState HAPClient::pairStatus;                        
+pairState HAPClient::pairStatus=pairState_M1;
+HAPClient *HAPClient::pairClient=NULL;
+unsigned long HAPClient::pairSessionStartMs=0;
+uint8_t HAPClient::pairFailCount=0;
+unsigned long HAPClient::pairCooldownUntilMs=0;
 Accessory HAPClient::accessory;                         
 list<Controller, Mallocator<Controller>> HAPClient::controllerList;
  
