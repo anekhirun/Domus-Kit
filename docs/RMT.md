@@ -1,6 +1,6 @@
 # Remote Control Radio Frequency / Infrared Signal Generation
 
-The ESP32 has an on-chip Remote Control (RMT) signal-generator designed to drive an RF or IR transmitter.  HomeSpan includes a dedicated, easy-to-use class, **RFControl()**, that interfaces with the ESP32 RMT peripheral so that with a few additional electronic components you can create a HomeSpan device that controls an RF or IR appliance directly from the Home App on your iPhone, or via Siri.
+The ESP32 has an on-chip Remote Control (RMT) signal-generator designed to drive an RF or IR transmitter.  DomusKit includes a dedicated, easy-to-use class, **RFControl()**, that interfaces with the ESP32 RMT peripheral so that with a few additional electronic components you can create a DomusKit device that controls an RF or IR appliance directly from the Home App on your iPhone, or via Siri.
 
 ## *RFControl(int pin, boolean refClock=true)*
 
@@ -17,7 +17,7 @@ Since most RF/IR signals repeat the same train of pulses more than once, the dur
   * bits 16-30: the duration, in *ticks* from 0-32767, of the second part of the pulse to be transmitted
   * bit 31: indicates whether the second part of the pulse to be transmitted is HIGH (1) or LOW (0)
 
-HomeSpan provides two easy methods to create, store, and transmit a pulse train.  The first method relies on the fact that each instance of RFControl maintains its own internal memory structure to store a pulse train of arbitrary length.  The functions `clear()`, `add()`, and `pulse()`, described below, allow you to create a pulse train using this internal memory structure.  The `start()` function is then used to begin transmission of the full pulse train.  This method is generally used when pulse trains are to be created on-the-fly as needed, since each RFControl instance can only store a single pulse train at one time.
+DomusKit provides two easy methods to create, store, and transmit a pulse train.  The first method relies on the fact that each instance of RFControl maintains its own internal memory structure to store a pulse train of arbitrary length.  The functions `clear()`, `add()`, and `pulse()`, described below, allow you to create a pulse train using this internal memory structure.  The `start()` function is then used to begin transmission of the full pulse train.  This method is generally used when pulse trains are to be created on-the-fly as needed, since each RFControl instance can only store a single pulse train at one time.
 
 In the second method, you create one or more pulse trains in external arrays of 32-bit words using the protocol above.  To begin transmission of a specific pulse train, call the `start()` function with a pointer reference to the external array containing that pulse train.  This method is generally used when you want to pre-compute many different pulse trains and have them ready-to-transmit as needed.  Note that this method requires the array to be stored in RAM, not PSRAM.
 
@@ -98,12 +98,12 @@ Note the **Pixel** class also uses the ESP32's RMT peripheral so any instances o
 
 ## Example RFControl Sketch
 
-Below is a complete sketch that produces two different pulse trains with the signal output linked to the ESP32 device's built-in LED (rather than an RF or IR transmitter).  For illustrative purposes the tick duration has been set to a very long 100𝛍s, and pulse times range from of 1000-10,000 ticks, so that the individual pulses are easily discernable on the LED.  Note this example sketch is also available in the Arduino IDE under [*File → Examples → HomeSpan → Other Examples → RemoteControl*](../examples/Other%20Examples/RemoteControl).
+Below is a complete sketch that produces two different pulse trains with the signal output linked to the ESP32 device's built-in LED (rather than an RF or IR transmitter).  For illustrative purposes the tick duration has been set to a very long 100𝛍s, and pulse times range from of 1000-10,000 ticks, so that the individual pulses are easily discernable on the LED.  Note this example sketch is also available in the Arduino IDE under [*File → Examples → DomusKit → Other Examples → RemoteControl*](../examples/Other%20Examples/RemoteControl).
 
 ```C++
-/* HomeSpan Remote Control Example */
+/* DomusKit Remote Control Example */
 
-#include "HomeSpan.h"             // include the HomeSpan library
+#include "DomusKit.h"             // include the DomusKit library
 
 void setup() {     
  
@@ -111,7 +111,7 @@ void setup() {
   Serial.flush();
   delay(1000);                    // wait for interface to flush
 
-  Serial.print("\n\nHomeSpan RF Transmitter Example\n\n");
+  Serial.print("\n\nDomusKit RF Transmitter Example\n\n");
 
   RFControl rf(13);               // create an instance of RFControl with signal output to pin 13 on the ESP32
 

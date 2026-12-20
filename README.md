@@ -1,32 +1,36 @@
 # Welcome!
 
-Welcome to HomeSpan - a robust and extremely easy-to-use Arduino library for creating your own [ESP32-based](https://www.espressif.com/en/products/modules/esp32) HomeKit devices entirely within the [Arduino IDE](http://www.arduino.cc).
+Welcome to DomusKit - a robust and extremely easy-to-use Arduino library for creating your own [ESP32-based](https://www.espressif.com/en/products/modules/esp32) HomeKit devices entirely within the [Arduino IDE](http://www.arduino.cc).
 
-HomeSpan provides a microcontroller-focused implementation of Apple's HomeKit Accessory Protocol Specification Release R2 (HAP-R2) designed specifically for the Espressif ESP32 microcontroller running within the Arduino IDE.  HomeSpan pairs directly to HomeKit via your home WiFi network without the need for any external bridges or components.  With HomeSpan you can use the full power of the ESP32's I/O functionality to create custom control software and/or hardware to automatically operate external devices from the Home App on your iPhone, iPad, or Mac, or with Siri.
+DomusKit provides a microcontroller-focused implementation of Apple's HomeKit Accessory Protocol Specification Release R2 (HAP-R2) designed specifically for the Espressif ESP32 microcontroller running within the Arduino IDE.  DomusKit pairs directly to HomeKit via your home WiFi network without the need for any external bridges or components.  With DomusKit you can use the full power of the ESP32's I/O functionality to create custom control software and/or hardware to automatically operate external devices from the Home App on your iPhone, iPad, or Mac, or with Siri.
+
+### Credits & License
+
+DomusKit is built upon [HomeSpan](https://github.com/HomeSpan/HomeSpan) by Gregg E. Berman (MIT License). Legacy sketches using `#include "HomeSpan.h"` remain supported via the compatibility shim.
 
 ### Requirements
 
 |Component | Requirement | See Note |
 |---|:---:|:---:|
-|Current HomeSpan Production Release | **2.1.9** | - |
+|Current DomusKit Production Release | **0.1.0** | - |
 | Supported Chips | **ESP32, S2, S3, C3, C5, and C6** | [^8266] |
 | Minimum Required [Arduino-ESP32 Core](https://github.com/espressif/arduino-esp32) | **3.3.0** | [^fail] |
-| Latest Core fully tested with HomeSpan | **3.3.10** | [^tested] |
+| Latest Core fully tested with DomusKit | **3.3.10** | [^tested] |
 | Minimum Flash Partition Size | **1.9MB** | - |
 | Recommended Partition Scheme | **Minimal SPIFFS (1.9MB APP with OTA)** | [^partition] |
 | HomeKit Hub | **HomePod or Apple TV** | [^homehub] |
 
-[^8266]:HomeSpan cannot be run on an ESP-8266, though HomeSpan's [SpanCast](https://github.com/HomeSpan/SpanCast) companion library does provide full support for ESP-8266 devices to be used as remote sensors for HomeSpan
+[^8266]:DomusKit cannot be run on an ESP-8266, though DomusKit's [SpanCast](https://github.com/HomeSpan/SpanCast) companion library does provide full support for ESP-8266 devices to be used as remote sensors for DomusKit
 
-[^fail]: The current production release of HomeSpan will fail to compile under any Arduino-ESP32 Core release earlier than the minimum version listed.  However, prior versions of HomeSpan can be compiled and run under earlier versions of the Core.  The README file under the [HomeSpan branch](https://github.com/HomeSpan/HomeSpan/branches/all) for each release provides details on which version of the Core can be used for that release
+[^fail]: The current production release of DomusKit will fail to compile under any Arduino-ESP32 Core release earlier than the minimum version listed.  However, prior versions of DomusKit can be compiled and run under earlier versions of the Core.  The README file under the upstream [HomeSpan branches](https://github.com/HomeSpan/HomeSpan/branches/all) for each release provides details on which version of the Core can be used for that release
 
-[^tested]: Later releases may work fine, but have not (yet) been tested.  Note HomeSpan does *not* support the use of alpha, beta, or pre-release candidates of the Arduino-ESP32 Core - testing is only done on production releases of the Core.
+[^tested]: Later releases may work fine, but have not (yet) been tested.  Note DomusKit does *not* support the use of alpha, beta, or pre-release candidates of the Arduino-ESP32 Core - testing is only done on production releases of the Core.
 
-[^homehub]: Apple's HomeKit architecture [requires the use of a Home Hub](https://support.apple.com/en-us/HT207057) (either a HomePod or Apple TV) for full and proper operation of any HomeKit device, including those based on HomeSpan.  ***Use of HomeSpan without a Home Hub is NOT supported.***
+[^homehub]: Apple's HomeKit architecture [requires the use of a Home Hub](https://support.apple.com/en-us/HT207057) (either a HomePod or Apple TV) for full and proper operation of any HomeKit device, including those based on DomusKit.  ***Use of DomusKit without a Home Hub is NOT supported.***
 
 [^partition]: This recommendation assumes an ESP device with 4MB of flash memory.  For devices with 8MB or more of flash memory you may choose any partition scheme that provides at least 1.9MB APP space and 1.9MB of OTA space (if using OTA)
 
-### HomeSpan Highlights
+### DomusKit Highlights
 
 * Provides a natural, intuitive, and **very** easy-to-use framework
 * Utilizes a unique *Service-Centric* approach to creating HomeKit devices
@@ -38,7 +42,7 @@ HomeSpan provides a microcontroller-focused implementation of Apple's HomeKit Ac
 * Supports both WiFi and Ethernet connectivity to your home network
 * Supports dual-stack use of both IPv4 and IPv6 addresses
 
-### For the HomeSpan Developer
+### For the DomusKit Developer
 
 * Extensive use of the Arduino Serial Monitor
   * Real-time, easy-to-understand diagnostics
@@ -53,17 +57,17 @@ HomeSpan provides a microcontroller-focused implementation of Apple's HomeKit Ac
   * Touch pads/sensors connected to an ESP32 pin (for ESP32 devices that support touch pads)
 * Integrated access to the ESP32's on-chip Remote Control peripheral for easy generation of IR and RF signals
 * Dedicated classes to control one- and two-wire addressable RGB LEDs and LED strips
-* Dedicated classes to control stepper motors that can run smoothly in the background without interfering with HomeSpan
+* Dedicated classes to control stepper motors that can run smoothly in the background without interfering with DomusKit
 * Dedicated companion library that facilitates seamless point-to-point communication between ESP32 devices using ESP-NOW
 * Integrated Web Log for user-defined log messages
-* Extensively-commented Tutorial Sketches taking you from the very basics of HomeSpan through advanced HomeKit topics
-* Additional examples and projects showcasing real-world implementations of HomeSpan
-* A complete set of documentation explaining every aspect of the HomeSpan API
+* Extensively-commented Tutorial Sketches taking you from the very basics of DomusKit through advanced HomeKit topics
+* Additional examples and projects showcasing real-world implementations of DomusKit
+* A complete set of documentation explaining every aspect of the DomusKit API
 
-### For the HomeSpan End-User
+### For the DomusKit End-User
 
 * Embedded WiFi Access Point and Web Interface to allow end-users (non-developers) to:
-  * Set up Homespan with their own home WiFi Credentials
+  * Set up DomusKit with their own home WiFi Credentials
   * Create their own HomeKit Pairing Setup Code
 * Status LED and Control Button to allow end-users to:
   * Force-unpair the device from HomeKit
@@ -71,83 +75,72 @@ HomeSpan provides a microcontroller-focused implementation of Apple's HomeKit Ac
   * Launch the WiFi Access Point
 * A standalone, detailed End-User Guide
 
-## ❗Latest Update - HomeSpan 2.1.9 (DD MMM 2026)
+## Latest Update - DomusKit 0.1.0
 
 ### New Features
 
-* **Introducing SpanCast!**
-  * a new standalone companion library for HomeSpan that provides seamless point-to-point communication between devices using ESP-NOW
-  * offers significant advantages over HomeSpan's current **SpanPoint** class, including:
-    * full support for ESP32 *and* ESP8266 devices
-    * more robust WiFi synchronization
-    * more options for queue management and per-device encryption settings
-    * **and most importantly --- users *do not* need know the MAC addresses of any device or hardcode MAC addresses into any sketch!**
-  * see HomeSpan's [SpanCast Repository](https://github.com/HomeSpan/SpanCast) for details and complete documentation
-  * also see the new [RemoteSensors](docs/Tutorials.md#remotesensors) example demonstrating how **SpanCast** can be used to create a remote simulated Air Quality Sensor linked to HomeKit
-  * ❗note **SpanPoint** is now marked as **deprecated** in HomeSpan and will be removed from the library in a future release.  Please use **SpanCast** instead
-      
-* **Added ability to use inline lambda-functions *with variable capture* in the first form of `SpanUserCommand()` (the one that does not include a user-defined argument)**
-  * other HomeSpan callbacks, including the second form of `SpanUserCommand()` (the one that includes a user-defined argument), have always allowed for lambda functions, but *without* any variable capture
-  * allows capture of objects using the `this` pointer, and subsequent reference to object members
-  * example: `new SpanUserCommand('N',"<name> - rename NeoPixel",[this](const char *buf){cfgName.setString(buf+1);});`
-  * see [API Reference](docs/Reference.md) for details
-              
-See [Releases](https://github.com/HomeSpan/HomeSpan/releases) for details on all changes and bug fixes included in this update.
+* **First DomusKit release** — a rebranded and hardened continuation of HomeSpan 2.1.9
+  * hardened security, PSRAM support, and dynamic Ethernet/Wi-Fi fallback
+  * external CSS URI support and JSON diagnostics (`format=json`) in the integrated Web Log
+  * multi-admin pairing window and 3-8 byte Pixel IC support
+  * backward-compatible `HomeSpan.h` compatibility shim for legacy sketches (see Credits & License above)
 
-# HomeSpan Resources
+See the upstream [HomeSpan Releases](https://github.com/HomeSpan/HomeSpan/releases) for the history of changes inherited from HomeSpan.
 
-HomeSpan includes the following documentation:
+# DomusKit Resources
 
-* [Getting Started with HomeSpan](docs/GettingStarted.md) - setting up the software and the hardware needed to develop HomeSpan devices
-* [HomeSpan API Overview](docs/Overview.md) - an overview of the HomeSpan API, including a step-by-step guide to developing your first HomeSpan Sketch
-* [HomeSpan Tutorials](docs/Tutorials.md) - a guide to HomeSpan's tutorial-sketches
-* [HomeSpan Services and Characteristics](docs/ServiceList.md) - a list of all HAP Services and Characterstics supported by HomeSpan
-* [HomeSpan Accessory Categories](docs/Categories.md) - a list of all HAP Accessory Categories defined by HomeSpan
-* [HomeSpan Command-Line Interface (CLI)](docs/CLI.md) - configure a HomeSpan device's WiFi Credentials, modify its HomeKit Setup Code, monitor and update its status, and access detailed, real-time device diagnostics from the Arduino IDE Serial Monitor
-* [HomeSpan WiFi and Ethernet Connectivity](docs/Networks.md) - a high-level discussion of HomeSpan's WiFi and Ethernet connectivity options
-* [HomeSpan User Guide](docs/UserGuide.md) - turnkey instructions on how to configure an already-programmed HomeSpan device's WiFi Credentials, modify its HomeKit Setup Code, and pair the device to HomeKit.  No computer needed!
-* [HomeSpan API Reference](docs/Reference.md) - a complete guide to the HomeSpan Library API
-* [HomeSpan Status and the HomeSpan Status LED](docs/HS_STATUS.md) - how to programmatically read HomeSpan's Status and interpret the Status LED flashing patterns
-* [HomeSpan QR Codes](docs/QRCodes.md) - create and use QR Codes for pairing HomeSpan devices
-* [HomeSpan OTA](docs/OTA.md) - update your sketches Over-the-Air directly from the Arduino IDE without a serial connection
-* [HomeSpan Watchdog Timer](docs/WDT.md) - optional protection that can trigger an automatic reboot if your sketch hangs or freezes for an extended period of time
-* [HomeSpan PWM](docs/PWM.md) - integrated control of standard LEDs and Servo Motors using the ESP32's on-chip PWM peripheral
-* [HomeSpan RFControl](docs/RMT.md) - easy generation of RF and IR Remote Control signals using the ESP32's on-chip RMT peripheral
-* [HomeSpan Pixels](docs/Pixels.md) - integrated control of addressable one- and two-wire RGB and RGBW LEDs and LED strips
-* [HomeSpan Stepper Motor Control](docs/Stepper.md) - integrated control of stepper motors, including PWM microstepping
-* [HomeSpan Television Services](docs/TVServices.md) - how to use HomeKit's undocumented Television Services and Characteristics
-* [HomeSpan Message Logging](docs/Logging.md) - how to generate log messages for display on the Arduino Serial Monitor as well as optionally posted to an integrated Web Log page
-* [HomeSpan TLV8 Characteristics](docs/TLV8.md) - classes and methods for creating TLV8 objects to use with TLV8-based Characteristics
-* [HomeSpan Device Cloning](docs/Cloning.md) - seamlessly swap a broken device for a new one without needing to re-pair and lose HomeKit automations
-* [HomeSpan Projects](https://github.com/topics/homespan) - real-world applications of the HomeSpan Library
-* [HomeSpan FAQ](docs/FAQ.md) - answers to frequently-asked questions
-* [Solutions to Common Problems](docs/Solutions.md) - resolutions to some common problems when using/compiling HomeSpan
-* [HomeSpan Reference Sketches](https://github.com/HomeSpan/HomeSpanReferenceSketches) - a collection of self-contained Reference Sketches showcasing some of the more complex HomeKit Services, such as Thermostats and Irrigation Systems
+DomusKit includes the following documentation:
+
+* [Getting Started with DomusKit](docs/GettingStarted.md) - setting up the software and the hardware needed to develop DomusKit devices
+* [DomusKit API Overview](docs/Overview.md) - an overview of the DomusKit API, including a step-by-step guide to developing your first DomusKit Sketch
+* [DomusKit Tutorials](docs/Tutorials.md) - a guide to DomusKit's tutorial-sketches
+* [DomusKit Services and Characteristics](docs/ServiceList.md) - a list of all HAP Services and Characterstics supported by DomusKit
+* [DomusKit Accessory Categories](docs/Categories.md) - a list of all HAP Accessory Categories defined by DomusKit
+* [DomusKit Command-Line Interface (CLI)](docs/CLI.md) - configure a DomusKit device's WiFi Credentials, modify its HomeKit Setup Code, monitor and update its status, and access detailed, real-time device diagnostics from the Arduino IDE Serial Monitor
+* [DomusKit WiFi and Ethernet Connectivity](docs/Networks.md) - a high-level discussion of DomusKit's WiFi and Ethernet connectivity options
+* [DomusKit User Guide](docs/UserGuide.md) - turnkey instructions on how to configure an already-programmed DomusKit device's WiFi Credentials, modify its HomeKit Setup Code, and pair the device to HomeKit.  No computer needed!
+* [DomusKit API Reference](docs/Reference.md) - a complete guide to the DomusKit Library API
+* [DomusKit Status and the DomusKit Status LED](docs/HS_STATUS.md) - how to programmatically read DomusKit's Status and interpret the Status LED flashing patterns
+* [DomusKit QR Codes](docs/QRCodes.md) - create and use QR Codes for pairing DomusKit devices
+* [DomusKit OTA](docs/OTA.md) - update your sketches Over-the-Air directly from the Arduino IDE without a serial connection
+* [DomusKit Watchdog Timer](docs/WDT.md) - optional protection that can trigger an automatic reboot if your sketch hangs or freezes for an extended period of time
+* [DomusKit PWM](docs/PWM.md) - integrated control of standard LEDs and Servo Motors using the ESP32's on-chip PWM peripheral
+* [DomusKit RFControl](docs/RMT.md) - easy generation of RF and IR Remote Control signals using the ESP32's on-chip RMT peripheral
+* [DomusKit Pixels](docs/Pixels.md) - integrated control of addressable one- and two-wire RGB and RGBW LEDs and LED strips
+* [DomusKit Stepper Motor Control](docs/Stepper.md) - integrated control of stepper motors, including PWM microstepping
+* [DomusKit Television Services](docs/TVServices.md) - how to use HomeKit's undocumented Television Services and Characteristics
+* [DomusKit Message Logging](docs/Logging.md) - how to generate log messages for display on the Arduino Serial Monitor as well as optionally posted to an integrated Web Log page
+* [DomusKit TLV8 Characteristics](docs/TLV8.md) - classes and methods for creating TLV8 objects to use with TLV8-based Characteristics
+* [DomusKit Device Cloning](docs/Cloning.md) - seamlessly swap a broken device for a new one without needing to re-pair and lose HomeKit automations
+* [DomusKit Projects](https://github.com/topics/homespan) - real-world applications of the DomusKit Library
+* [DomusKit FAQ](docs/FAQ.md) - answers to frequently-asked questions
+* [Solutions to Common Problems](docs/Solutions.md) - resolutions to some common problems when using/compiling DomusKit
+* [DomusKit Reference Sketches](https://github.com/HomeSpan/HomeSpanReferenceSketches) - a collection of self-contained Reference Sketches showcasing some of the more complex HomeKit Services, such as Thermostats and Irrigation Systems
 
 Note that all documentation is version-controlled and tied to each branch.  The *master* branch generally points to the latest release.  The *dev* branch, when available, will contain code under active development.
 
 ### Companion Libraries
 
-Standalone libraries designed to work with HomeSpan.  Links to separate repositories with full documentation and complete examples:
+Standalone libraries designed to work with DomusKit.  Links to separate repositories with full documentation and complete examples:
 
-* [HomeSpan SpanCast](https://github.com/HomeSpan/SpanCast) - provides point-to-point, bi-directional communication between ESP32 Devices using ESP-NOW.  See also the [RemoteSensors](docs/Tutorials.md#remotesensors) example on the Tutorials page
+* [DomusKit SpanCast](https://github.com/HomeSpan/SpanCast) - provides point-to-point, bi-directional communication between ESP32 Devices using ESP-NOW.  See also the [RemoteSensors](docs/Tutorials.md#remotesensors) example on the Tutorials page
 
 ### Translated Documentation
 
-A user-created repository containing a Chinese translation of the HomeSpan documentation can be found at [https://github.com/abackup/HomeSpan-Chinese](https://github.com/abackup/HomeSpan-Chinese).  Note HomeSpan is not responsible for the content of this repository - please direct any questions about the content of the translations to the issues page for that repository. 
+A user-created repository containing a Chinese translation of the DomusKit documentation can be found at [https://github.com/abackup/HomeSpan-Chinese](https://github.com/abackup/HomeSpan-Chinese).  Note DomusKit is not responsible for the content of this repository - please direct any questions about the content of the translations to the issues page for that repository.
 
 # External Resources
 
-In addition to HomeSpan resources, developers who are new to HomeKit programming may find useful Chapters 8 and 9 of Apple's HomeKit Accessory Protocol Specification, Non-Commercial Version, Release R2 (HAP-R2). This document is unfortunately no longer available from Apple (perhaps because it was last updated July, 2019, and is now somewhat out-of-date).  However, you may be able find copies of this document elsewhere on the web.  Note Apple has not replaced the HAP-R2 document with any other versions for non-commercial use, and Apple's open-source [HomeKit ADK](https://github.com/apple/HomeKitADK) only reflects the original HAP-R2 specs (rather than all the latest Services and Characteristics available in HomeKit for commercial devices).
+In addition to DomusKit resources, developers who are new to HomeKit programming may find useful Chapters 8 and 9 of Apple's HomeKit Accessory Protocol Specification, Non-Commercial Version, Release R2 (HAP-R2). This document is unfortunately no longer available from Apple (perhaps because it was last updated July, 2019, and is now somewhat out-of-date).  However, you may be able find copies of this document elsewhere on the web.  Note Apple has not replaced the HAP-R2 document with any other versions for non-commercial use, and Apple's open-source [HomeKit ADK](https://github.com/apple/HomeKitADK) only reflects the original HAP-R2 specs (rather than all the latest Services and Characteristics available in HomeKit for commercial devices).
 
 ---
 ### Matter and Thread
 
-There are no plans to make HomeSpan compatible with Matter since HomeSpan was structured entirely around HAP R2.  In addition, both Apple and Espressif have released Matter SDKs for public use, reducing the need for yet another Matter SDK.
+There are no plans to make DomusKit compatible with Matter since DomusKit was structured entirely around HAP R2.  In addition, both Apple and Espressif have released Matter SDKs for public use, reducing the need for yet another Matter SDK.
 
 ### Feedback or Questions?
 
-Please post bug reports or other problems with HomeSpan to the [Issues Board](https://github.com/HomeSpan/HomeSpan/issues).  Please post all other questions about HomeSpan (use, functionality, specs, examples, etc.) or any ideas or recommendations you may have for new functionality, or any general feedback about HomeSpan or HomeKit, to the [Discussion Board](https://github.com/HomeSpan/HomeSpan/discussions).  For more general questions or feedback not related to a specific HomeSpan issue or function, you can email me directly at [homespan@icloud.com](mailto:homespan@icloud.com).
+Please post bug reports or other problems with DomusKit to the [Issues Board](https://github.com/anekhirun/DomusKit/issues).  Please post all other questions about DomusKit (use, functionality, specs, examples, etc.) or any ideas or recommendations you may have for new functionality, or any general feedback about DomusKit or HomeKit, to the [Discussion Board](https://github.com/anekhirun/DomusKit/discussions).  For general questions or feedback not related to a specific DomusKit issue or function, you can email the maintainer directly at [anekhirun01@gmail.com](mailto:anekhirun01@gmail.com).
 
 ### About the Author
 

@@ -1,6 +1,6 @@
 # Pulse Width Modulation (PWM)
 
-The ESP32 has up to 16 PWM channels that can be used to drive a variety of devices.  HomeSpan includes an integrated PWM library with dedicated classes designed for controlling **Dimmable LEDs** as well as **Servo Motors**.
+The ESP32 has up to 16 PWM channels that can be used to drive a variety of devices.  DomusKit includes an integrated PWM library with dedicated classes designed for controlling **Dimmable LEDs** as well as **Servo Motors**.
 
 ## *LedPin(uint8_t pin [,float level [,uint16_t frequency [,boolean invert]]])*
 
@@ -54,7 +54,7 @@ LedPin also includes a static class function that converts Hue/Saturation/Bright
   * *g* - output Green value, range 0-1
   * *b* - output Blue value, range 0-1
 
-See tutorial sketch [#10 (RGB_LED)](../examples/10-RGB_LED) for an example of using LedPin to control an RGB LED.  Also see [*File → Examples → HomeSpan → Other Examples → FadingLED*](../examples/Other%20Examples/FadingLED) for an example of to use the ESP32's built-in fading controls.
+See tutorial sketch [#10 (RGB_LED)](../examples/10-RGB_LED) for an example of using LedPin to control an RGB LED.  Also see [*File → Examples → DomusKit → Other Examples → FadingLED*](../examples/Other%20Examples/FadingLED) for an example of to use the ESP32's built-in fading controls.
 
 ## *ServoPin(uint8_t pin [,double initDegrees [,uint16_t minMicros, uint16_t maxMicros, double minDegrees, double maxDegrees]])*
 
@@ -78,7 +78,7 @@ The *minMicros* parameter must be less than the *maxMicros* parameter, but setti
 
   * returns the pin number (or -1 if ServoPin was not successfully initialized)
 
-A worked example showing how ServoPin can be used to control the Horizontal Tilt of a motorized Window Shade can be found in the Arduino IDE under [*File → Examples → HomeSpan → Other Examples → ServoControl*](../examples/Other%20Examples/ServoControl).
+A worked example showing how ServoPin can be used to control the Horizontal Tilt of a motorized Window Shade can be found in the Arduino IDE under [*File → Examples → DomusKit → Other Examples → ServoControl*](../examples/Other%20Examples/ServoControl).
 
 ### PWM Resource Allocation and Limitations
 
@@ -89,7 +89,7 @@ The following PWM resources are available:
 * ESP32-C3: 6 Channels / 4 Timers
 * ESP32-S3: 8 Channels / 4 Timers
 
-HomeSpan *automatically* allocates Channels and Timers to LedPin and ServoPin objects as they are instantiated. Every pin assigned consumes a single Channel;  every *unique* frequency specified among all channels (within the same set, for the ESP32) consumes a single Timer.  HomeSpan will conserve resources by re-using the same Timer for all Channels operating at the same frequency.  *HomeSpan also automatically configures each Timer to support the maximum duty-resolution possible for the frequency specified.*
+DomusKit *automatically* allocates Channels and Timers to LedPin and ServoPin objects as they are instantiated. Every pin assigned consumes a single Channel;  every *unique* frequency specified among all channels (within the same set, for the ESP32) consumes a single Timer.  DomusKit will conserve resources by re-using the same Timer for all Channels operating at the same frequency.  *DomusKit also automatically configures each Timer to support the maximum duty-resolution possible for the frequency specified.*
 
 #### Diagnostic Messages
 

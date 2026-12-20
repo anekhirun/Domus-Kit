@@ -1,6 +1,6 @@
 # Creating a Custom Status LED with the Blinkable Interface
 
-The HomeSpan Status LED conveys information about the state of HomeSpan to the user through different blinking patterns.  The *homeSpan* `setStatusPin()` and `setStatusPixel()` methods allow you to choose, respectively, either a standard LED or a NeoPixel LED as the Status LED.  However, the Status LED can be set to any object that implements the **Blinkable** interface[^1] using the *homeSpan* method `setStatusDevice(Blinkable *sDev)`, where *sDev* is a Blinkable object.
+The DomusKit Status LED conveys information about the state of DomusKit to the user through different blinking patterns.  The *domusKit* `setStatusPin()` and `setStatusPixel()` methods allow you to choose, respectively, either a standard LED or a NeoPixel LED as the Status LED.  However, the Status LED can be set to any object that implements the **Blinkable** interface[^1] using the *domusKit* method `setStatusDevice(Blinkable *sDev)`, where *sDev* is a Blinkable object.
 
 To create your own Blinkable object, start by creating a child class derived from **Blinkable**.  Next, add a constructor that defines the pins and performs any initializations if needed.  Finally, define the following *required* methods that **Blinkable** calls to blink the device:
 
@@ -34,7 +34,7 @@ struct invertedLED : Blinkable {        // create a child class derived from Bli
 
 void setup(){
 
-  homeSpan.setStatusDevice(new invertedLED(13));    // set Status LED to be a new Blinkable device attached to pin 13
+  domusKit.setStatusDevice(new invertedLED(13));    // set Status LED to be a new Blinkable device attached to pin 13
 
 ...
 }

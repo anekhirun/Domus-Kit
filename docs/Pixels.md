@@ -1,6 +1,6 @@
 # Addressable RGB LEDs
 
-HomeSpan includes three dedicated classes that provide for easy control of "addressable" RGB LEDs:
+DomusKit includes three dedicated classes that provide for easy control of "addressable" RGB LEDs:
 
 * **Pixel()** - this class is used for RGB, RGBW, RGBWC, and WC LEDs that require only a single "data" control wire using the NeoPixel protocol, such as this 8-pixel [NeoPixel RGB Stick](https://www.adafruit.com/product/1426) or this single-pixel [NeoPixel RGBW LED](https://www.adafruit.com/product/2759)
 
@@ -29,7 +29,7 @@ Creating an instance of this **class** configures the specified *pin* to output 
 [^1]:Some NeoPixel devices have nothing but white LEDs of a fixed temperature connected the usual Red, Green, and Blue outputs of a single Pixel (see for example this [Adafruit 3000K NeoPixel device](https://www.adafruit.com/product/2376)). If you wish to individually control each of the white LEDs associated with a single Pixel, set *pixelType* to "RGB" and pretend you are operating an RGB NeoPixel device.  Alternatively you can set *pixelType* to "WWW", in which case the **Pixel** library will control all three white LEDs within a single Pixel in tandem. 
 
 > [!TIP]
-> Since it is often not obvious which type of LED your specific device may have, HomeSpan includes a sketch designed to help you determine the correct value of *pixelType*.  See [*File → Examples → HomeSpan → Other Examples → PixelTester*](../examples/Other%20Examples/PixelTester) under the Arduino IDE for detailed instructions.  Please use this tester sketch if you find the colors of your Pixel device are not matching what appears in the Home App.
+> Since it is often not obvious which type of LED your specific device may have, DomusKit includes a sketch designed to help you determine the correct value of *pixelType*.  See [*File → Examples → DomusKit → Other Examples → PixelTester*](../examples/Other%20Examples/PixelTester) under the Arduino IDE for detailed instructions.  Please use this tester sketch if you find the colors of your Pixel device are not matching what appears in the Home App.
 
 The two main methods to set pixel colors are:
 
@@ -290,9 +290,9 @@ As noted above, to ensure data transmission occurs completely in hardware withou
 
 ### Example Sketches
 
-A fully worked example showing how to use the **Pixel**, **Dot** and **WS2801_LED** classes within a HomeSpan sketch to control an RGB Pixel Device, an RGBW Pixel Device, an RGB DotStar Device, and an RGB WS2801 Device, all from the Home App on your iPhone, can be found in the Arduino IDE under [*File → Examples → HomeSpan → Other Examples → Pixel*](../examples/Other%20Examples/Pixel).  A second example demonstrating how to implement an RGBWC Pixel light-strip with separate Home App controls for the RGB and WC LEDs can be found in the Arduino IDE under [*File → Examples → HomeSpan → Other Examples → Pixel-RGBWC*](../examples/Other%20Examples/Pixel-RGBWC).
+A fully worked example showing how to use the **Pixel**, **Dot** and **WS2801_LED** classes within a DomusKit sketch to control an RGB Pixel Device, an RGBW Pixel Device, an RGB DotStar Device, and an RGB WS2801 Device, all from the Home App on your iPhone, can be found in the Arduino IDE under [*File → Examples → DomusKit → Other Examples → Pixel*](../examples/Other%20Examples/Pixel).  A second example demonstrating how to implement an RGBWC Pixel light-strip with separate Home App controls for the RGB and WC LEDs can be found in the Arduino IDE under [*File → Examples → DomusKit → Other Examples → Pixel-RGBWC*](../examples/Other%20Examples/Pixel-RGBWC).
 
-For a more complete showcase of the Pixel library , check out [Holiday Lights](https://github.com/HomeSpan/HolidayLights) on the [HomeSpan Projects page](https://github.com/topics/homespan).  This sketch demonstrates how the Pixel library can be used to generate a variety of special effects with a 60-pixel RGBW strip.  The sketch also showcases the use of HomeSpan's [Custom Characteristic macro](Reference.md#custom-characteristics-and-custom-services-macros) to implement a special-effects "selector" button for use in the Eve for HomeKit App.
+For a more complete showcase of the Pixel library , check out [Holiday Lights](https://github.com/HomeSpan/HolidayLights) on the [DomusKit Projects page](https://github.com/topics/homespan).  This sketch demonstrates how the Pixel library can be used to generate a variety of special effects with a 60-pixel RGBW strip.  The sketch also showcases the use of DomusKit's [Custom Characteristic macro](Reference.md#custom-characteristics-and-custom-services-macros) to implement a special-effects "selector" button for use in the Eve for HomeKit App.
 
 ---
 

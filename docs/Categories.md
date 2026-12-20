@@ -1,12 +1,12 @@
-# HomeSpan Accessory Categories
+# DomusKit Accessory Categories
 
-Every HomeSpan device must be assigned a HomeKit Accessory Category. HomeSpan implements these categories as C++ Classes with names that exactly match the spelling and capitalization specified by Apple in Section 13 of HAP-R2, but without any spaces.  HomeSpan Accessory Categories are defined in HomeSpan's `Category` namespace.  For example, HomeSpan defines the *Garage Door Openers* Category (HAP Category 4) as `Category::GarageDoorOpeners`, which could be used when initializing HomeSpan as follows:
+Every DomusKit device must be assigned a HomeKit Accessory Category. DomusKit implements these categories as C++ Classes with names that exactly match the spelling and capitalization specified by Apple in Section 13 of HAP-R2, but without any spaces.  DomusKit Accessory Categories are defined in DomusKit's `Category` namespace.  For example, DomusKit defines the *Garage Door Openers* Category (HAP Category 4) as `Category::GarageDoorOpeners`, which could be used when initializing DomusKit as follows:
 
 ```C++
-homeSpan.begin(Category::GarageDoorOpeners,"Acme Garage Door Lifts");
+domusKit.begin(Category::GarageDoorOpeners,"Acme Garage Door Lifts");
 ```
 
-The table below provides a list of all HomeSpan Categories.
+The table below provides a list of all DomusKit Categories.
 
 ### Accessory Categories
 

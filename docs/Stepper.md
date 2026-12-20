@@ -1,10 +1,10 @@
 # Stepper Motor Control
 
-HomeSpan includes dedicated classes that provide for easy control of a stepper motor connected to an ESP32 via a stepper motor driver board.  These classes allow one or more stepper motors to operate smoothly and asynchronously in the background while HomeSpan continues to run in the foreground.  On devices with dual processors, stepper-motor control can be run either on the same or a different processor from HomeSpan.
+DomusKit includes dedicated classes that provide for easy control of a stepper motor connected to an ESP32 via a stepper motor driver board.  These classes allow one or more stepper motors to operate smoothly and asynchronously in the background while DomusKit continues to run in the foreground.  On devices with dual processors, stepper-motor control can be run either on the same or a different processor from DomusKit.
 
-The HomeSpan class that contains all the methods to control a stepper motor is called **StepperControl**.  However, this is an abstract class and cannot be instantiated directly.  Instead you instantiate stepper motor objects using driver-specific child-classes (derived from **StepperControl**) that contain all the logic to configure and operate a particular driver board.  Each child class supports one or more constructors allowing you to specify which output pins on your ESP32 device will be connected to the required pins on your driver board.
+The DomusKit class that contains all the methods to control a stepper motor is called **StepperControl**.  However, this is an abstract class and cannot be instantiated directly.  Instead you instantiate stepper motor objects using driver-specific child-classes (derived from **StepperControl**) that contain all the logic to configure and operate a particular driver board.  Each child class supports one or more constructors allowing you to specify which output pins on your ESP32 device will be connected to the required pins on your driver board.
 
-The following drivers are currently included in HomeSpan:
+The following drivers are currently included in DomusKit:
 
 * **[Stepper_TB6612](StepperDrivers/Stepper_TB6612.md)**
   * This class is used to operate stepper motors driven by a [Toshiba TB6612](https://cdn-shop.adafruit.com/datasheets/TB6612FNG_datasheet_en_20121101.pdf) (or equivalent) chip
@@ -136,7 +136,7 @@ Below is a simple sketch demonstrating the above methods:
 ```C++
 // StepperControl Example using TB6612-based Driver Board with HALF STEP PWM MODE
 
-#include "HomeSpan.h"         // HomeSpan includes all the StepperControl classes
+#include "DomusKit.h"         // DomusKit includes all the StepperControl classes
 
 StepperControl *motor;        // create a global pointer to StepperControl so it can be accessed in both setup() and loop()
 
@@ -146,7 +146,7 @@ void setup() {
 
   Serial.begin(115200);
   delay(1000);
-  Serial.printf("\nHomeSpan Stepper Control\n\n");
+  Serial.printf("\nDomusKit Stepper Control\n\n");
 
   motor=new Stepper_TB6612(23,32,22,14,33,27);      // instantiate the motor object with optional PWM pin specified (33 and 27)
 
@@ -182,7 +182,7 @@ void loop(){
 
 ### Motorized Window Shade Example
 
-A fully worked example showing how to use the *StepperControl* class within a complete HomeSpan sketch to control a Motorize Window Shade using both the TB6612 and A3967 driver boards can be found in the Arduino IDE under [*File → Examples → HomeSpan → Other Examples → MotorizedWindowShade*](../examples/Other%20Examples/MotorizedWindowShade).
+A fully worked example showing how to use the *StepperControl* class within a complete DomusKit sketch to control a Motorize Window Shade using both the TB6612 and A3967 driver boards can be found in the Arduino IDE under [*File → Examples → DomusKit → Other Examples → MotorizedWindowShade*](../examples/Other%20Examples/MotorizedWindowShade).
 
 ## Creating your own **StepperControl** Driver
 
@@ -199,7 +199,7 @@ Only the first method, `onStep()`, is required to be defined.  You can leave any
 As an example, below is the complete code for the **Stepper_A3967** class:
 
 ```C++
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 //////////////////////////
  

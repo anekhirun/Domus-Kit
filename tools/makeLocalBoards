@@ -49,16 +49,16 @@ BEGIN {
 			if($2=="name"){
 				print "#######################################\n" > outputFile
 				print "hs_" $1 ".name=" newBoard[$1] "\n" > outputFile
-				print "hs_" $1 ".menu.PartitionScheme.homeSpan=HomeSpan (1.9MB APP with OTA/190KB SPIFFS)" > outputFile
-				print "hs_" $1 ".menu.PartitionScheme.homeSpan.build.partitions=min_spiffs" > outputFile
-				print "hs_" $1 ".menu.PartitionScheme.homeSpan.upload.maximum_size=1966080" > outputFile
+				print "hs_" $1 ".menu.PartitionScheme.domusKit=DomusKit (1.9MB APP with OTA/190KB SPIFFS)" > outputFile
+				print "hs_" $1 ".menu.PartitionScheme.domusKit.build.partitions=min_spiffs" > outputFile
+				print "hs_" $1 ".menu.PartitionScheme.domusKit.upload.maximum_size=1966080" > outputFile
 			}
 			else
 				print "hs_" $0 > outputFile
 		}
 	}
 
-	featherFile=ENVIRON["HOME"] "/Documents/Arduino/libraries/HomeSpan/tools/featherpins.txt"
+	featherFile=ENVIRON["HOME"] "/Documents/Arduino/libraries/DomusKit/tools/featherpins.txt"
 	print "Feather File: " featherFile
 	
 	while(getline rec < featherFile > 0)
