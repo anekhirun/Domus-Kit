@@ -5,7 +5,7 @@
 
 // HERE'S WHERE WE DEFINE OUR NEW LED SERVICE!
 
-struct DEV_LED : Service::LightBulb {               // First we create a derived class from the HomeSpan LightBulb Service
+struct DEV_LED : Service::LightBulb {               // First we create a derived class from the DomusKit LightBulb Service
 
   int ledPin;                                       // this variable stores the pin number defined for this LED
   SpanCharacteristic *power;                        // here we create a generic pointer to a SpanCharacteristic named "power" that we will use below
@@ -37,28 +37,28 @@ struct DEV_LED : Service::LightBulb {               // First we create a derived
 // HOW update() WORKS:
 // ------------------
 //
-// Whenever a HomeKit controller requests HomeSpan to update a Characteristic, HomeSpan calls the update() method for the SERVICE that contains the
+// Whenever a HomeKit controller requests DomusKit to update a Characteristic, DomusKit calls the update() method for the SERVICE that contains the
 // Characteristic.  It calls this only one time, even if multiple Characteristics updates are requested for that Service.  For example, if you
-// direct HomeKit to turn on a light and set it to 50% brightness, it may send HomeSpan two requests: one to update the On() Characteristic of the
+// direct HomeKit to turn on a light and set it to 50% brightness, it may send DomusKit two requests: one to update the On() Characteristic of the
 // LightBulb Service from "false" to "true" and another to update the Brightness() Characteristic of that same Service to 50.  This is VERY inefficient
 // and would require the user to process multiple updates to the same Service.
 //
-// Instead, HomeSpan combines both requests into a single call to update() for the Service itself, where you can process all of the Characteristics
+// Instead, DomusKit combines both requests into a single call to update() for the Service itself, where you can process all of the Characteristics
 // that change at the same time.  In the example above, we only have a single Characteristic to deal with, so this does not mean much.  But in later
 // examples we'll see how this works with multiple Characteristics.
 
 // HOW TO ACCESS A CHARACTERISTIC'S NEW AND CURRENT VALUES
 // -------------------------------------------------------
 //
-// HomeSpan stores the values for its Characteristics in a union structure that allows for different types, such as floats, booleans, etc.  The specific
-// types are defined by HAP for each Characteristic.  Looking up whether a Characteristic is a uint8 or uint16 can be tiresome, so HomeSpan abstracts
+// DomusKit stores the values for its Characteristics in a union structure that allows for different types, such as floats, booleans, etc.  The specific
+// types are defined by HAP for each Characteristic.  Looking up whether a Characteristic is a uint8 or uint16 can be tiresome, so DomusKit abstracts
 // all these details.  Since C++ adheres to strict variable typing, this is done through the use of template methods.  Every Characteristic supports
 // the following two methods:
 //
 //    getVal<type>()     - returns the CURRENT value of the Characterisic, after casting into "type"
 //    getNewVal<type>()  - returns the NEW value (i.e. to be updated) of the Characteritic, after casting into "type"
 //
-// For example, MyChar->getVal<int>() returns the current value of SpanCharacterstic MyChar as an int, REGARDLESS of how the value is stored by HomeSpan.
+// For example, MyChar->getVal<int>() returns the current value of SpanCharacterstic MyChar as an int, REGARDLESS of how the value is stored by DomusKit.
 // Similarly, MyChar->getVal<double>() returns a value as a double, even it is stored as as a boolean (in which case you'll either get 0.00 or 1.00).
 // Of course you need to make sure you understand the range of expected values so that you don't try to access a value stored as 2-byte int using getVal<uint8_t>().
 // But it's perfectly okay to use getVal<int>() to access the value of a Characteristic that HAP insists on storing as a float, even though its range is
@@ -83,18 +83,18 @@ struct DEV_LED : Service::LightBulb {               // First we create a derived
 // UNDER THE HOOD: WHAT THE RETURN CODE FOR UPDATE() DOES
 // ------------------------------------------------------
 //
-// HomeKit requires each Characteristic to return a special HAP status code when an attempt to update its value is made.  HomeSpan automatically takes care of
+// HomeKit requires each Characteristic to return a special HAP status code when an attempt to update its value is made.  DomusKit automatically takes care of
 // most of the errors, such as a Characteristic not being found, or a request to update a Characteristic that is read only.  In these cases update() is never
-// even called.  But if it is, HomeSpan needs to return a HAP status code for each of the Characteristics that were to be updated in that Service.
-// By returning "true" you tell HomeSpan that the newValues requested are okay and you've made the required updates to the physical device.  Upon 
-// receiving a true return value, HomeSpan updates the Characteristics themselves by copying the "newValue" data elements into the current "value" data elements.
-// HomeSpan then sends a message back to HomeKit with a HAP code representing "OK," which lets the Controller know that the new values it requested have been
-// sucessfully processed.  At no point does HomeKit ask for, or allow, a data value to be sent back from HomeSpan indicating the data in a Characteristic.
-// When requesting an update, HomeKit simply expects a HAP status code of OK, or some other status code representing an error.  To tell HomeSpan to send the Controller
-// an error code, indicating that you were not able to successfully process the update, simply have update() return a value of "false."  HomeSpan converts a
+// even called.  But if it is, DomusKit needs to return a HAP status code for each of the Characteristics that were to be updated in that Service.
+// By returning "true" you tell DomusKit that the newValues requested are okay and you've made the required updates to the physical device.  Upon
+// receiving a true return value, DomusKit updates the Characteristics themselves by copying the "newValue" data elements into the current "value" data elements.
+// DomusKit then sends a message back to HomeKit with a HAP code representing "OK," which lets the Controller know that the new values it requested have been
+// sucessfully processed.  At no point does HomeKit ask for, or allow, a data value to be sent back from DomusKit indicating the data in a Characteristic.
+// When requesting an update, HomeKit simply expects a HAP status code of OK, or some other status code representing an error.  To tell DomusKit to send the Controller
+// an error code, indicating that you were not able to successfully process the update, simply have update() return a value of "false."  DomusKit converts a
 // return of "false" to the HAP status code representing "UNABLE," which will cause the Controller to show that the device is not responding.
 
-// There are very few reasons you should need to return "false" since so much checking is done in advance by either HomeSpan or HomeKit
+// There are very few reasons you should need to return "false" since so much checking is done in advance by either DomusKit or HomeKit
 // itself.  For instance, HomeKit does not allow you to use the Controller, or even Siri, to change the brightness of LightBulb to a value outside the
 // range of allowable values you specified.  This means that any update() requests you receive should only contain newValue data elements that are in-range.
 //

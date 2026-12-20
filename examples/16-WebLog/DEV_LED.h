@@ -46,5 +46,5 @@ struct DEV_LED : Service::LightBulb {
 // * Every Web Log message also includes the IP Address of the Client that made the request, unless the Web Log message was generated independently of any Client request,
 //   such as in the first message above.  In these cases the IP Address will be displayed as 0.0.0.0.
 //
-// * Web Log messages are printed to the Serial Monitor whenever the HomeSpan Log Level is set to 1 or greater.  Hence there is no reason to duplicate the same message
+// * Web Log messages are printed to the Serial Monitor whenever the DomusKit Log Level is set to 1 or greater.  Hence there is no reason to duplicate the same message
 //   using WEBLOG() and LOG1() at the same time.

@@ -39,27 +39,27 @@
 
 // The main reason for wanting to create your own partition scheme is to expand the NVS space.
 // Each of the pre-configured partition schemes you can select from the Arduino IDE provide
-// for 504 records of NVS space. This is usually sufficient for most HomeSpan projects, but if
+// for 504 records of NVS space. This is usually sufficient for most DomusKit projects, but if
 // you have a LOT of Accessories (as per below) AND you are saving their states in NVS, you can
-// use up all the NVS space.  If this occurs, HomeSpan will warn you of low NVS space upon boot-up.
+// use up all the NVS space.  If this occurs, DomusKit will warn you of low NVS space upon boot-up.
 
 // The custom partition scheme included in this sketch folder solves this problem by eliminating
-// the SPIFFs partition (which is generally not used by HomeSpan) and instead uses this portion of
+// the SPIFFs partition (which is generally not used by DomusKit) and instead uses this portion of
 // the flash to provide an NVS space with 3906 records --- more than enough for even the largest projects.
 
-// For reference, in addition to HomeSpan's baseline use of NVS (about 102 records), saving a
+// For reference, in addition to DomusKit's baseline use of NVS (about 102 records), saving a
 // numerical Characteristic consumes one additional NVS record, and saving a string Characteristic (of
 // less than 32 characters) consumes two NVS records.  Also, the ESP32 WiFi stack consumes about 6
 // additional NVS records once initialized.  As such, the sketch below requires:
 
-//      102 records (baseline HomeSpan use)
+//      102 records (baseline DomusKit use)
 //    + 320 records (80 Accessories * 4 saved numerical Characterstics)
 //    + 160 records (80 Accessories * 2 records per saved string Characterstic)
 //    +   6 records (with WiFi initialized)
 //    ----------------------------------------
 //    = 588 NVS records needed (which exceeds the normal 504 limit, unless a custom partition scheme is used)
 
-// Note that once HomeSpan is paired with HomeKit, additional NVS records will be consumed to store the
+// Note that once DomusKit is paired with HomeKit, additional NVS records will be consumed to store the
 // pairing information for each verified HomeKit Controller.  To see the number of NVS records used and
 // the total number available, type 'm' into the Serial Monitor.
 
@@ -73,7 +73,7 @@
 
 ///////////////////////////////////////////////////////////////////////////////////////////
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 #define MAX_LIGHTS  80                            // configure for 80 Light Accessories
 
@@ -115,7 +115,7 @@ void setup() {
  
   Serial.begin(115200);
 
-  homeSpan.begin(Category::Lighting,"HomeSpan Max");
+  domusKit.begin(Category::Lighting,"DomusKit Max");
 
   SPAN_ACCESSORY("Large Light Bridge");
 
@@ -130,5 +130,5 @@ void setup() {
 
 void loop(){
  
-  homeSpan.poll();  
+  domusKit.poll();
 }

@@ -25,7 +25,7 @@
  *  
  ********************************************************************************/
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 #include "SpanCast.h"
 
 //////////////////////////////////////
@@ -92,7 +92,7 @@ void setup() {
  
   Serial.begin(115200);
 
-  homeSpan.begin(Category::Sensors,"Air Quality Sensor");
+  domusKit.begin(Category::Sensors,"Air Quality Sensor");
   
   new SpanAccessory();
     new Service::AccessoryInformation();
@@ -106,7 +106,7 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
  
 }
 

@@ -27,7 +27,7 @@
  
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 16: Web Logging with time-keeping              //
@@ -35,32 +35,32 @@
 ////////////////////////////////////////////////////////////
 
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 #include "DEV_LED.h"
 
 void setup() {
 
-// Example 16 implements two simple on/off LEDs with the addition of HomeSpan Web Logging
+// Example 16 implements two simple on/off LEDs with the addition of DomusKit Web Logging
 
   Serial.begin(115200);
 
 // Below we enable Web Logging.  The first parameter sets the maximum number of log messages to save.  As the
 // log fills with messages, older ones are replaced by newer ones.  The second parameter specifies a Time Server
-// that HomeSpan calls to set the device clock.  Setting the clock is optional, and you can leave this
+// that DomusKit calls to set the device clock.  Setting the clock is optional, and you can leave this
 // argument blank (or set to NULL) if you don't care about setting the absolute time of the device.  The third
 // argument defines the Time Zone used for setting the device clock.  The fourth argument specifies the URL page
-// of the Web Log.  See the HomeSpan API Reference for complete details, as well as additional options, related
+// of the Web Log.  See the DomusKit API Reference for complete details, as well as additional options, related
 // to this function call.
 
-  homeSpan.enableWebLog(10,"pool.ntp.org","UTC","myLog");           // creates a web log on the URL /HomeSpan-[DEVICE-ID].local:[TCP-PORT]/myLog
+  domusKit.enableWebLog(10,"pool.ntp.org","UTC","myLog");           // creates a web log on the URL /DomusKit-[DEVICE-ID].local:[TCP-PORT]/myLog
 
 // Type 's' into the Serial Monitor to see the full URL of the Web Log that you can copy into your browser.
 // The Web Log output displays a variety of device parameters, plus any log messages you choose to provide
 // with the WEBLOG() macro (see DEV_LED.h)
   
-  homeSpan.setLogLevel(1);
+  domusKit.setLogLevel(1);
 
-  homeSpan.begin(Category::Lighting,"HomeSpan LEDs");
+  domusKit.begin(Category::Lighting,"DomusKit LEDs");
  
   SPAN_ACCESSORY("Simple LEDs");
 
@@ -76,6 +76,6 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
   
 } // end of loop()

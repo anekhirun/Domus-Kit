@@ -34,7 +34,7 @@
 
 //////////////////////////////////////
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 #define MAX_BRIGHTNESS  255     // lower this value (max=255) if pixels LEDs are too bright to look at when performing this test
 

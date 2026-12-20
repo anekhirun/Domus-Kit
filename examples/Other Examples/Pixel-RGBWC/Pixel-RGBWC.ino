@@ -25,7 +25,7 @@
  *  
  ********************************************************************************/
  
-// HomeSpan Addressable RGBCW LED Example.  Demonstrates use of two separate Accessories to control a SINGLE
+// DomusKit Addressable RGBCW LED Example.  Demonstrates use of two separate Accessories to control a SINGLE
 // NeoPixel LED Strip.  The first controls the RGB LEDs and the second controls the Warm-White and Cool-White LEDs.
 // Both sets can be on at the same time. 
 //
@@ -38,14 +38,14 @@
 #ifndef HS_FEATHER_PINS
   #define NEOPIXEL_PIN    23        // CHANGE THIS PIN TO MATCH YOUR BOARD
 #else
-  #define NEOPIXEL_PIN    F23       // FEATHER PIN MAPPING - FOR HOMESPAN DEVELOPER USE ONLY
+  #define NEOPIXEL_PIN    F23       // FEATHER PIN MAPPING - FOR DOMUSKIT DEVELOPER USE ONLY
 #endif
  
 #define NPIXELS         100       // number of controllable pixels in strand (which may be less than actual number of LEDs)
 #define WARM_LED_TEMP   3000      // temperature (in Kelvin) of Warm-White LED
 #define COOL_LED_TEMP   6500      // temperature (in Kelvin) of Cool-White LED
  
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 Pixel pixel(NEOPIXEL_PIN,"GRBWC");     // create a global instance of a Pixel strand supporting RGB LEDs plus warm AND cool white LED
 Pixel::Color colorRGB;                 // create a global instance of a Pixel color to be used to store the RGB color
@@ -106,7 +106,7 @@ void setup() {
 
   pixel.setTemperatures(WARM_LED_TEMP,COOL_LED_TEMP);        // set color temperatures of Warm-White and Cool-White LEDs
  
-  homeSpan.begin(Category::Lighting,"RGBWC Light");
+  domusKit.begin(Category::Lighting,"RGBWC Light");
 
   SPAN_ACCESSORY("RGBWC Bridge");
 
@@ -120,7 +120,7 @@ void setup() {
 ///////////////////////////////
 
 void loop() {
-  homeSpan.poll();
+  domusKit.poll();
 }
 
 ///////////////////////////////

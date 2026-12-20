@@ -25,7 +25,7 @@
  *  
  ********************************************************************************/
 
-#include "HomeSpan.h"         // include the HomeSpan library
+#include "DomusKit.h"         // include the DomusKit library
 
 struct TableLamp : Service::LightBulb {
 
@@ -56,7 +56,7 @@ void setup() {
  
   Serial.begin(115200);       // start the Serial interface
   
-  homeSpan.begin();           // initialize HomeSpan
+  domusKit.begin();           // initialize DomusKit
 
   new SpanAccessory();        // Table Lamp Accessory
   
@@ -70,6 +70,6 @@ void setup() {
 
 void loop(){
 
- homeSpan.poll(); 
+ domusKit.poll();
 
 } // end of loop()

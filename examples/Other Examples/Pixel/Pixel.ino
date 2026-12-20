@@ -25,11 +25,11 @@
  *  
  ********************************************************************************/
  
-// HomeSpan Addressable RGB LED Examples.  Demonstrates use of:
+// DomusKit Addressable RGB LED Examples.  Demonstrates use of:
 //
-//  * HomeSpan Pixel Class that provides for control of single-wire addressable RGB RGBW, and RGBWC LEDs using the NeoPixel protocol, such as the WS2812 and SK6812
-//  * HomeSpan Dot Class that provides for control of two-wire addressable RGB LEDs using the DotStar protocol, such as the APA102 and SK9822
-//  * HomeSpan WS2801_LED Class that provides for control of two-wire addressable RGB LEDs using the WS2801 protocol
+//  * DomusKit Pixel Class that provides for control of single-wire addressable RGB RGBW, and RGBWC LEDs using the NeoPixel protocol, such as the WS2812 and SK6812
+//  * DomusKit Dot Class that provides for control of two-wire addressable RGB LEDs using the DotStar protocol, such as the APA102 and SK9822
+//  * DomusKit WS2801_LED Class that provides for control of two-wire addressable RGB LEDs using the WS2801 protocol
 //
 
 #ifndef HS_FEATHER_PINS
@@ -43,7 +43,7 @@
   
 #else
 
-  #define NEOPIXEL_RGB_PIN       F26        // FEATHER PIN MAPPING - FOR HOMESPAN DEVELOPER USE ONLY
+  #define NEOPIXEL_RGB_PIN       F26        // FEATHER PIN MAPPING - FOR DOMUSKIT DEVELOPER USE ONLY
   #define NEOPIXEL_RGBW_PIN      F32
   #define DOTSTAR_DATA_PIN       F33
   #define DOTSTAR_CLOCK_PIN      F27
@@ -52,7 +52,7 @@
   
 #endif
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 ///////////////////////////////
 
@@ -211,7 +211,7 @@ void setup() {
   
   Serial.begin(115200);
  
-  homeSpan.begin(Category::Lighting,"Pixel LEDS");
+  domusKit.begin(Category::Lighting,"Pixel LEDS");
 
   SPAN_ACCESSORY("Pixel Bridge");                               // create Bridge
 
@@ -231,7 +231,7 @@ void setup() {
 ///////////////////////////////
 
 void loop() {
-  homeSpan.poll();
+  domusKit.poll();
 }
 
 ///////////////////////////////

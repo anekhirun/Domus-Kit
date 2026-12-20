@@ -27,7 +27,7 @@
  
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 6: One working on/off LED and one working     //
@@ -37,7 +37,7 @@
 ////////////////////////////////////////////////////////////
 
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 #include "DEV_LED.h"          
 
 void setup() {
@@ -53,12 +53,12 @@ void setup() {
   // output to drive the brightness of an LED.  Instead, the ESP32 code base itself includes a set of functions to create PWM output
   // and the ESP32 chip has built-in PWM functionality specifically for this purpose.
   
-  // HomeSpan wraps all of this PWM functionality into a single integrated class called LedPin, making it very easy to define
+  // DomusKit wraps all of this PWM functionality into a single integrated class called LedPin, making it very easy to define
   // dimmable LED pins and set the PWM level (i.e. duty cycle) from 0-100%.  Use of this LedPin class is shown in DEV_DimmableLED.
   
   Serial.begin(115200);
 
-  homeSpan.begin(Category::Lighting,"HomeSpan LEDs");
+  domusKit.begin(Category::Lighting,"DomusKit LEDs");
 
   /////////    
 
@@ -94,6 +94,6 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
   
 } // end of loop()

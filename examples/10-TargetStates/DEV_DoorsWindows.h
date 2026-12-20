@@ -13,7 +13,7 @@ struct DEV_GarageDoor : Service::GarageDoorOpener {    // A Garage Door Opener
 
     // Below we use enumerated constants rather than integers to set the values of the Characteristics.
     // Using enumerated constants means not having to remember the integer code for each state.  You'll find
-    // a complete list of all available enumerated constants on HomeSpan's Services and Characteristics page.
+    // a complete list of all available enumerated constants on DomusKit's Services and Characteristics page.
     // Note the use of enumerated constants is optional - you can always use the integer code representing
     // each state instead.
         

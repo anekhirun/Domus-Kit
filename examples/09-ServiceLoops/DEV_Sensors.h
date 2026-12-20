@@ -102,9 +102,9 @@ struct DEV_AirQualitySensor : Service::AirQualitySensor {     // A standalone Ai
 // instantiated: Air Quality, Nitrogen Dioxide Density, and Ozone Density. Both the Air Quality and Ozone Density should change every 10 seconds.
 // The Nitrogen Dioxide Density should remain steady at the initial value of 700.0, since we never use setVal() to update this Characteristic.
 
-// If you run HomeSpan at a LOG Level of 2, you can see that under the hood HomeSpan is sending Event Notification messages to all registered controllers every 5 seconds
+// If you run DomusKit at a LOG Level of 2, you can see that under the hood DomusKit is sending Event Notification messages to all registered controllers every 5 seconds
 // for the Temp Sensor, and every 5 and 10 seconds for the Air Quality Sensor.  If you look carefully you'll see that the Event Notification message for the Air Quality Sensor
-// only include two values - one for the Air Quality state and one for the Ozone Density.  HomeSpan is NOT sending a value for the Nitrogen Dioxide Density Characteristic
+// only include two values - one for the Air Quality state and one for the Ozone Density.  DomusKit is NOT sending a value for the Nitrogen Dioxide Density Characteristic
 // since it has not been changed with a setVal() function.  
 
 // FINAL NOTE: The number of decimals HomeKit displays for temperature in the HomeKit app is independent of the step size of the value itself.  This seems to be

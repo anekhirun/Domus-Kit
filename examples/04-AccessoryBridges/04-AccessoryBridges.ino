@@ -27,7 +27,7 @@
  
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 4: HomeKit Bridges and Bridge Accessories      //
@@ -35,7 +35,7 @@
 ////////////////////////////////////////////////////////////
 
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 void setup() {
 
@@ -45,7 +45,7 @@ void setup() {
   // and some Recessed Lights, instead of just a single appliance with multiple functions, such as in our Ceiling Fan example.
  
   // Apple calls a single HomeKit device that contains more than one Accessory a "Bridge" device. There is nothing special you
-  // need to add to your HomeSpan sketch to configure it as a Bridge.  This is because beginning with iOS 27, as long your sketch
+  // need to add to your DomusKit sketch to configure it as a Bridge.  This is because beginning with iOS 27, as long your sketch
   // contains more than one Accessory, the Home App will automatically consider it a Bridge device.
 
   // However, there is one caveat:  when pairing a Bridge device, the Home App assumes that the very first Accessory defined
@@ -67,7 +67,7 @@ void setup() {
  
   Serial.begin(115200); 
 
-  homeSpan.begin(Category::Bridges,"HomeSpan Bridge");    // Here we specify the Bridges() Category, though you can choose any Category you want
+  domusKit.begin(Category::Bridges,"DomusKit Bridge");    // Here we specify the Bridges() Category, though you can choose any Category you want
 
   /////////    
 
@@ -148,7 +148,7 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
   
 } // end of loop()
 
@@ -161,7 +161,7 @@ void loop(){
 //    for a single operating appliance?  Simply a matter of taste --- the Accessory Tile will operate the same way in either case.
 //
 //  * How many Accessories can you create in a single Bridge device?  HAP specifications state that a Bridge device may contain
-//    up to 150 Accessories. Yes, this has been tested with HomeSpan.
+//    up to 150 Accessories. Yes, this has been tested with DomusKit.
 //
 
 // ------ More about the Name() and ConfiguredName() Characteristics ------

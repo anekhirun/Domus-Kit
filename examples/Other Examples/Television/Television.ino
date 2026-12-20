@@ -25,12 +25,12 @@
  *  
  ********************************************************************************/
  
-// HomeSpan Television Service Example
+// DomusKit Television Service Example
 
 // Demonstrates how to use the Television(), InputSource(), and
 // TelevisionSpeaker() Services supported by the Home App as of iOS 27.
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 ///////////////////////////////
 
@@ -81,15 +81,15 @@ struct TVSpeaker : Service::TelevisionSpeaker {
 
 ///////////////////////////////
 
-struct HomeSpanTV : Service::Television {
+struct DomusKitTV : Service::Television {
 
   Characteristic::Active power{0,true};                         // TV On/Off (set to Off at start-up)
   Characteristic::ActiveIdentifier selectedInput{3,true};       // Sets HDMI 3 on start-up
   Characteristic::RemoteKey remoteKeyPress;                     // Used to receive button presses from the Remote Control widget
   Characteristic::PowerModeSelection viewTVSettings;            // Adds "View TV Setting" option to Selection Screen
 
-  HomeSpanTV(const char *name) : Service::Television() {
-    LOG0("Configured HomeSpan TV: '%s'\n",name);
+  DomusKitTV(const char *name) : Service::Television() {
+    LOG0("Configured DomusKit TV: '%s'\n",name);
     new Characteristic::ConfiguredName(name);                   // REQUIRED for a TV - Home App uses ConfiguredName() and not the name of the Accessory for the Accessory Tile
 
     // For fun, immediately below we create two optional, user-defined CLI functions to view and
@@ -169,7 +169,7 @@ struct HomeSpanTV : Service::Television {
 
   static void listSources(const char *buf, void *arg){
 
-    HomeSpanTV *tv = (HomeSpanTV *)arg;
+    DomusKitTV *tv = (DomusKitTV *)arg;
     LOG0("\n");
     for(auto tvSource : tv->getLinks<TVSource *>("InputSource"))                     // Loop over all Linked Services of type InputSource()
       LOG0("Source=%-10s  Configured=%-3s    Visible=%-3s\n",tvSource->sourceName->getString(),
@@ -179,7 +179,7 @@ struct HomeSpanTV : Service::Television {
 
   static void toggleSource(const char *buf, void *arg){
 
-    HomeSpanTV *tv = (HomeSpanTV *)arg;
+    DomusKitTV *tv = (DomusKitTV *)arg;
 
     String name = String(buf+1);
     name.trim();
@@ -214,11 +214,11 @@ void setup() {
   
   Serial.begin(115200);
  
-  homeSpan.begin(Category::Television,"HomeSpan Television");
+  domusKit.begin(Category::Television,"DomusKit Television");
 
   SPAN_ACCESSORY("Test TV");                        // NOTE: Home App behavior unique to TVs - this name will be used ONLY during pairing, and NOT for the Accessory Tile
 
-  (new HomeSpanTV("My TV"))                         // Define a Television Service - the name specified here is what the Home App will use for the Accessory Tile
+  (new DomusKitTV("My TV"))                         // Define a Television Service - the name specified here is what the Home App will use for the Accessory Tile
     ->addLink(new TVSource(10,"HDMI-1"))            // Link in the TV Source Inputs
     ->addLink(new TVSource(20,"HDMI-2"))
     ->addLink(new TVSource(30,"HDMI-3"))
@@ -233,5 +233,5 @@ void setup() {
 ///////////////////////////////
 
 void loop() {
-  homeSpan.poll();
+  domusKit.poll();
 }

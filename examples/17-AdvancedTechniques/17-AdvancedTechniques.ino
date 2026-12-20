@@ -27,10 +27,10 @@
 
 //////////////////////////////////////////////////////////////////
 //                                                              //
-//       HomeSpan: A HomeKit implementation for the ESP32       //
+//       DomusKit: A HomeKit implementation for the ESP32       //
 //       ------------------------------------------------       //
 //                                                              //
-// Example 17: Demonstrates various advance HomeSpan functions  //
+// Example 17: Demonstrates various advance DomusKit functions  //
 //             by implementing a Bridge in which one or more    //
 //             Lightbulb Accessories can be added and deleted   //  
 //             *dynamically* without needing to restart the     //
@@ -38,11 +38,11 @@
 //                                                              //
 //////////////////////////////////////////////////////////////////
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
   // In Example 17 we will implement a bridge device supporting up to 10 Lightbulb Accessories.  However, rather than pre-specifying the number of Lights, we
   // will allow Light Accessories to be added and deleted dynamically by the user via the CLI.  Changes are reflected in the Home App without the need to restart
-  // the device!  Note this example uses a variety of advanced HomeSpan functions, as well as some detailed features of both the ESP32-IDF and C++ that have not been used
+  // the device!  Note this example uses a variety of advanced DomusKit functions, as well as some detailed features of both the ESP32-IDF and C++ that have not been used
   // in any of the previous examples.
 
   // We will use a C++ array with 10 elements containing integers representing the Light "ID" of each Lightbulb Accessory implemented.  An ID of zero means there is no
@@ -74,9 +74,9 @@ void setup() {
   if(!nvs_get_blob(savedData,"LIGHTS",NULL,&len))        // if LIGHTS data found
     nvs_get_blob(savedData,"LIGHTS",&lights,&len);       // retrieve data
 
-  homeSpan.setLogLevel(1);
+  domusKit.setLogLevel(1);
 
-  homeSpan.begin(Category::Lighting,"HomeSpan Lights");
+  domusKit.begin(Category::Lighting,"DomusKit Lights");
 
   // We begin by creating the Bridge Accessory.  Note we cannot use the SPAN_ACCESSORY() macro when
   // creating Accessories since we need to use the form of SpanAccessory() that allows us to explicitly
@@ -103,14 +103,14 @@ void setup() {
   new SpanUserCommand('u',"- update accessories database",updateAccessories);
 
   // Finally we call autoPoll to start polling the background.  Note this is purely optional and only used here to illustrate how to
-  // use autoPoll - you could instead have called the usual homeSpan.poll() function by including it inside the Arduino loop() function
+  // use autoPoll - you could instead have called the usual domusKit.poll() function by including it inside the Arduino loop() function
 
-  homeSpan.autoPoll();
+  domusKit.autoPoll();
   
 } // end of setup()
 
 // Usually the Arduino loop() function would be defined somewhere here.  But since we used autoPoll in the setup() function,
-// we don't have to define the loop() function at all in this sketch!  Why don't we get an error?  Because HomeSpan includes
+// we don't have to define the loop() function at all in this sketch!  Why don't we get an error?  Because DomusKit includes
 // a default loop() function, which prevents the compiler from complaining about loop() being undefined.
 
 // IMPORTANT:  This sketch starts off without any LED Accessories - just the Bridge Accessory.  HomeKit does not like a
@@ -190,14 +190,14 @@ void deleteAccessory(const char *buf){
     return;
   }
 
-  // Below we use the homeSpan method deleteAccessory(aid) to completely delete the Accessory with AID=n+1.
+  // Below we use the domusKit method deleteAccessory(aid) to completely delete the Accessory with AID=n+1.
   // We add 1 because the AID of the first Light Accessory is 2, since the Bridge Accessory has an AID of 1.
   // The deleteAccessory() method returns true if an Accessory with matching AID is found, otherwise it returns false.
-  // When deleting an Accessory, HomeSpan will print a delete message for every Service, Characteristic, loop() method,
+  // When deleting an Accessory, DomusKit will print a delete message for every Service, Characteristic, loop() method,
   // button() method, and SpanButton, associated with that Accessory.  These are Level-1 Log messages, so you'll need
   // to have the Log Level in the sketch set to 1 or 2 to receive the output.
 
-  if(homeSpan.deleteAccessory(n+1)){                            // if deleteAccessory() is true, a match has been found
+  if(domusKit.deleteAccessory(n+1)){                            // if deleteAccessory() is true, a match has been found
     Serial.printf("Deleting Accessory: Light-%d\n",n);
   
     fill(remove(lights.begin(),lights.end(),n),lights.end(),0);     // remove entry from lights array and fill any undefined elements with zero
@@ -222,7 +222,7 @@ void deleteAllAccessories(const char *buf){
   }
 
   for(auto it=lights.begin(); it!=lights.end() && *it!=0; it++)       // use an iterator to loop over all non-zero elements in the lights array...
-    homeSpan.deleteAccessory(*it+1);                                  // ... and delete the matching Light Accessory (don't forgot to add 1 to the Light ID to form the AID)
+    domusKit.deleteAccessory(*it+1);                                  // ... and delete the matching Light Accessory (don't forgot to add 1 to the Light ID to form the AID)
 
   fill(lights.begin(),lights.end(),0);                          // zero out all the elements in the lights array, since all Light Accessories have been deleted
   nvs_set_blob(savedData,"LIGHTS",&lights,sizeof(lights));      // update data in the NVS
@@ -238,7 +238,7 @@ void deleteAllAccessories(const char *buf){
 // Though the above functions can be used to add and delete Light Accessories
 // dyammically, Controllers such as the Home App that are already connected to
 // the device don't yet know additional Light Accessories have been added to (or
-// deleted from) the overall Accessories datase.  To let them know, HomeSpan needs
+// deleted from) the overall Accessories datase.  To let them know, DomusKit needs
 // to increment the HAP Configuration Number and re-broadcast it via MDNS so all
 // connected Controllers are aware that they need to request a refresh from the device.
 
@@ -250,7 +250,7 @@ void updateAccessories(const char *buf){
 
   // note the updateDatabase() method returns true if the database has indeed changed (e.g. one or more new Light Accessories were added), or false if nothing has changed
   
-  if(homeSpan.updateDatabase())
+  if(domusKit.updateDatabase())
     Serial.printf("Accessories Database updated.  New configuration number broadcasted...\n");
   else
     Serial.printf("Nothing to update - no changes were made!\n");

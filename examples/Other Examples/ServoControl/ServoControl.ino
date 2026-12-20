@@ -25,18 +25,18 @@
  *  
  ********************************************************************************/
  
-// This example demonstrates how to control a real-world Servo Motor using HomeSpan's
+// This example demonstrates how to control a real-world Servo Motor using DomusKit's
 // ServoPin Class. The code builds upon the WindowShade Accessory from Example 10 by
 // adding a Horizontal Tilt Characteristic that is controlled by a Servo connected to the ESP32.
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 #include "DEV_DoorsWindows.h" 
 
 void setup() {
 
   Serial.begin(115200);
 
-  homeSpan.begin(Category::WindowCoverings,"HomeSpan Servo Test");
+  domusKit.begin(Category::WindowCoverings,"DomusKit Servo Test");
 
   SPAN_ACCESSORY("Window Shade");
     new DEV_WindowShade(18);                                                            // Create a motorized Window Shade with a Servo attached to Pin 18 that controls the Horizontal Tilt of the Shade
@@ -47,6 +47,6 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
   
 } // end of loop()

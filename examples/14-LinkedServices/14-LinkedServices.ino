@@ -27,7 +27,7 @@
  
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 14: Linked Services                            //
@@ -35,7 +35,7 @@
 //                                                        //
 ////////////////////////////////////////////////////////////
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 
   // HAP normally treats multiple Services created within the same Accessory as independent of one another.  However, certain HAP Services are designed to represent a central point
   // of control over other, more typical Services.  For example, you can create an Accessory with one or more Valve Services, each operating independently.  But HAP also includes a
@@ -43,7 +43,7 @@
   //
   // Only a few types of HAP Services allow/require links to be made to other Services, and only a few types of Services can be selected as a link.
   //
-  // Linked Services can be created in HomeSpan using the addLink() method.  For example, if spaShower is a pointer to a Faucet Service, and showerHead and handSprayer are both
+  // Linked Services can be created in DomusKit using the addLink() method.  For example, if spaShower is a pointer to a Faucet Service, and showerHead and handSprayer are both
   // pointers to Valve Services, you can link the faucet to the valves as follows:
   //
   //   spaShower->addLink(showerHead);
@@ -82,7 +82,7 @@
   // before water can begin flowing. Or there may be another Service that must also be active to enable water to flow through the Valve.  Hence, InUse() can either be true or false
   // if the Valve is open, but it can only be false if the Valve is closed. The Home App cannot change the InUse() Characteristic.  It is only read by the Home App as a status.
 
-  // It is possible to create a multi-valve Accessory where each Valve is controlled independently from the Home App, and HomeSpan uses internal logic to determine, based
+  // It is possible to create a multi-valve Accessory where each Valve is controlled independently from the Home App, and DomusKit uses internal logic to determine, based
   // on the combination of Valves that are open or closed, which Valves have water flowing (InUse=true) and which do not (InUse=false).
 
   // The HAP Faucet Service is an "overlay" used to create a "central control switch" for all the Valves linked to it.  When Valves are Linked to a Faucet within a single Accessory,
@@ -166,7 +166,7 @@ void setup() {
 
   Serial.begin(115200);
   
-  homeSpan.begin(Category::ShowerSystems,"HomeSpan Shower");
+  domusKit.begin(Category::ShowerSystems,"DomusKit Shower");
 
   SPAN_ACCESSORY("Shower Test");
 
@@ -194,7 +194,7 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
   
 } // end of loop()
 

@@ -27,7 +27,7 @@
 
 ////////////////////////////////////////////////////////////////
 //                                                            //
-//      HomeSpan: A HomeKit implementation for the ESP32      //
+//      DomusKit: A HomeKit implementation for the ESP32      //
 //      ------------------------------------------------      //
 //                                                            //
 // Example 19: Demonstrates the use of the TLV8 Library       //
@@ -38,7 +38,7 @@
 //                                                            //
 ////////////////////////////////////////////////////////////////
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 // NOTE: Please see the "Other Examples -> Television" sketch for complete details on how to implement a Television Service.  The focus
 // of this sketch is solely to demonstrate how to use the TLV8 Library to create TLV8 data for use with the DisplayOrder Characteristic.
@@ -61,14 +61,14 @@ struct TVInput : Service::InputSource {
 
 // Next we define a simple Television Service
 
-struct HomeSpanTV : Service::Television {
+struct DomusKitTV : Service::Television {
 
   SpanCharacteristic *active = new Characteristic::Active(0);
   SpanCharacteristic *activeID = new Characteristic::ActiveIdentifier(10);
   
   SpanCharacteristic *displayOrder;       //  Create a pointer to use for the new TLV8 DisplayOrder Characteristic, which will be instantiated below once we build the TLV8 record
 
-  HomeSpanTV() : Service::Television() {
+  DomusKitTV() : Service::Television() {
 
     // Before we instantiate displayOrder, we need to build a TLV8 object with the information required
     // by the DisplayOrder Characteristic.  The (undocumented by Apple!) TLV8 specifications for the
@@ -134,13 +134,13 @@ void setup() {
   
   Serial.begin(115200);
 
-  homeSpan.setLogLevel(2);
+  domusKit.setLogLevel(2);
  
-  homeSpan.begin(Category::Television,"HomeSpan Television");
+  domusKit.begin(Category::Television,"DomusKit Television");
 
-  SPAN_ACCESSORY("HomeSpan TV");                   // The Television Accessory
+  SPAN_ACCESSORY("DomusKit TV");                   // The Television Accessory
 
-    (new HomeSpanTV())                             // Define a Television Service and link in the InputSources!
+    (new DomusKitTV())                             // Define a Television Service and link in the InputSources!
       ->addLink(new TVInput(10,"Xfinity"))
       ->addLink(new TVInput(20,"BlueRay Disc"))
       ->addLink(new TVInput(30,"Amazon Prime"))
@@ -153,7 +153,7 @@ void setup() {
 //////////////////////////////////////
 
 void loop(){ 
-  homeSpan.poll();
+  domusKit.poll();
 }
 
 //////////////////////////////////////

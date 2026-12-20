@@ -27,7 +27,7 @@
 
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 18: Using the Identify Characteristic          //
@@ -62,7 +62,7 @@
 // message to the Serial Monitor and blinks the LED associated with the Accessory 3 times whenever its
 // Identify() Characteristic is updated.
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 
 //////////////////////////////////////
 
@@ -136,8 +136,8 @@ void setup() {
 
   Serial.begin(115200);
 
-  homeSpan.setLogLevel(1);
-  homeSpan.begin(Category::Lighting,"HomeSpan LEDs");
+  domusKit.setLogLevel(1);
+  domusKit.begin(Category::Lighting,"DomusKit LEDs");
 
   new SpanAccessory();                          // The Bridge Accessory
     new Service::AccessoryInformation();  
@@ -158,7 +158,7 @@ void setup() {
 //////////////////////////////////////
 
 void loop(){ 
-  homeSpan.poll();
+  domusKit.poll();
 }
 
 //////////////////////////////////////

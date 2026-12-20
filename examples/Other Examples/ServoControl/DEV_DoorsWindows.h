@@ -21,8 +21,8 @@ struct DEV_WindowShade : Service::WindowCovering {     // A motorized Window Sha
     hTiltCurrent=new Characteristic::CurrentHorizontalTiltAngle();      // Tilt Angle is measured in degrees; HAP default is -90 to +90
     hTiltTarget=new Characteristic::TargetHorizontalTiltAngle();
 
-    // Here we define our Servo using HomeSpan's ServoPin Class.
-    // See the HomeSpan API Reference for full details and a list of all parameters.
+    // Here we define our Servo using DomusKit's ServoPin Class.
+    // See the DomusKit API Reference for full details and a list of all parameters.
     
     hTiltServo=new ServoPin(hTiltServoPin);
        

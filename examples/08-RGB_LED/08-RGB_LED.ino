@@ -27,7 +27,7 @@
  
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 8: Controlling a full-color RGB LED           //
@@ -35,7 +35,7 @@
 //                                                        //
 ////////////////////////////////////////////////////////////
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 #include "DEV_LED.h"     
 
 void setup() {
@@ -48,9 +48,9 @@ void setup() {
   
   Serial.begin(115200);
 
-  homeSpan.setLogLevel(1);
+  domusKit.setLogLevel(1);
 
-  homeSpan.begin(Category::Lighting,"HomeSpan LEDs");
+  domusKit.begin(Category::Lighting,"DomusKit LEDs");
   
   SPAN_ACCESSORY("LED Bridge");             // The Bridge Accessory
 
@@ -69,6 +69,6 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
   
 } // end of loop()

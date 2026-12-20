@@ -34,7 +34,7 @@
 // create global pointers to the On() Characteristics that we can then reference in the
 // main loop() to do something unique.
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 
 // We begin by creating two pointers to an On() Characteristic.  These are created
 // outside of any class or function so they are globally-scoped and can be
@@ -52,7 +52,7 @@ void setup() {
 
   Serial.begin(115200);
 
-  homeSpan.begin(Category::Fans,"HomeSpan Ceiling Fan");
+  domusKit.begin(Category::Fans,"DomusKit Ceiling Fan");
 
   new SpanAccessory();
   
@@ -78,12 +78,12 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
 
 // Because the pointers mainLight and nightLight were created in the global scope, they will still exist even after setup() is completed.
 // This means we can use them to access the Characteristics directly.
 
-// Below we check if both lights are on, and if so, we turn off the one that was turned on first.  The net effect is to have HomeSpan
+// Below we check if both lights are on, and if so, we turn off the one that was turned on first.  The net effect is to have DomusKit
 // turn off the Night Light automatically if you turn on the Main Light, and vice versa.
 
 // Note how you can use all the same methods, such as getVal() and setVal(), just as you would do within the update() or loop() methods

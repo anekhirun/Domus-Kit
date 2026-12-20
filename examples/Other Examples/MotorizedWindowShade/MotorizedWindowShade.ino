@@ -25,7 +25,7 @@
  *  
  ********************************************************************************/
  
-// This example demonstrates how to control real-world Stepper Motors using HomeSpan's
+// This example demonstrates how to control real-world Stepper Motors using DomusKit's
 // StepperControl Class through the implemention of a Motorized Window Shade Accessory.
 
 // The sketch below is based on the more-fully commented WindowShade Accessory included in
@@ -36,10 +36,10 @@
 //   * one motor to open/close the window shade, driven by an Adafruit TB6612 driver board (https://www.adafruit.com/product/2448)
 //   * one motor to tilt the window shade slats, driven by a SparkFun A3967 driver board (https://www.sparkfun.com/products/12779)
 
-// See HomeSpan's StepperControl documentation for details on the classes used to control these driver boards,
+// See DomusKit's StepperControl documentation for details on the classes used to control these driver boards,
 // as well as for instructions on how you can easily extend StepperControl to create a custom driver for any board.
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 ////////////////////////////////////
 
@@ -122,7 +122,7 @@ void setup() {
 
   Serial.begin(115200);
 
-  homeSpan.begin(Category::WindowCoverings,"Motorized Shade");
+  domusKit.begin(Category::WindowCoverings,"Motorized Shade");
 
   // MAKE SURE TO CHANGE THE PIN NUMBERS BELOW TO MATCH YOUR ESP32 DEVICE!!!
   // THE PIN NUMBERS SPECIFIED IN THIS EXAMPLE WORK WITH THE ORIGINAL ESP32, BUT WILL LIKELY CRASH AN ESP32-S2, -S3, or -C3.
@@ -135,5 +135,5 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();  
+  domusKit.poll();
 }

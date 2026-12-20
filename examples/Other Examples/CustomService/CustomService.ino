@@ -25,12 +25,12 @@
  *  
  ********************************************************************************/
  
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 
 // Apple's HomeKit does not provide any native services or characteristics for measuring atmospheric pressure.
 // However, Eve for HomeKit does support pressure measurements.
 
-// This brief sketch demonstrates how you can use HomeSpan's Custom Service and Custom Characteristic features
+// This brief sketch demonstrates how you can use DomusKit's Custom Service and Custom Characteristic features
 // to create a Pressure Sensor Accessory that will be recognized by the Eve for HomeKit App. Note that the
 // Apple Home App will show this as a "Not Supported" Accessory Tile indicating it cannot be used in the Home App.
 // However, this does not create any problems or errors in the Home App.
@@ -38,7 +38,7 @@
 // Step 1:
 
 //    Use the CUSTOM_SERV macro to create a new service named AtmosphericPressureSensor with
-//    a UUID=E863F00A-079E-48FF-8F27-9C2605A29F52. This new service will be added to HomeSpan's Service namespace
+//    a UUID=E863F00A-079E-48FF-8F27-9C2605A29F52. This new service will be added to DomusKit's Service namespace
 //    and can be accessed using the fully-qualified name Service::AtmosphericPressureSensor.  The UUID specified
 //    will not be recognized by Apple's Home App, but will be recognized by the Eve for HomeKit App. Note you
 //    do NOT enclose either of the parameters in quotes!
@@ -48,7 +48,7 @@
 // Step 2:
 
 //    Use the CUSTOM_CHAR macro to create a new characteristic named AtmosphericPressure with
-//    a UUID=E863F10F-079E-48FF-8F27-9C2605A29F52. This new characteristic will be added to HomeSpan's Characteristic namespace
+//    a UUID=E863F10F-079E-48FF-8F27-9C2605A29F52. This new characteristic will be added to DomusKit's Characteristic namespace
 //    and can be accessed using the fully-qualified name Characteristic::AtmosphericPressure.  The UUID specified will not be
 //    recognized by Apple's Home App, but will be recognized by the Eve for HomeKit App. Note you do NOT enclose any of the
 //    parameters in quotes!
@@ -64,7 +64,7 @@
 
   CUSTOM_CHAR(AtmosphericPressure, E863F10F-079E-48FF-8F27-9C2605A29F52, PR+EV, FLOAT, 1013, 700, 1200, false);
 
-// Now that AtmosphericPressureSensor and AtmosphericPressure have been created, they can be used just as any other native HomeSpan
+// Now that AtmosphericPressureSensor and AtmosphericPressure have been created, they can be used just as any other native DomusKit
 // Service and Characteristic.
 
 //////////////////////////////////////
@@ -94,7 +94,7 @@ void setup() {
  
   Serial.begin(115200);
 
-  homeSpan.begin(Category::Sensors,"Eve Air Pressure");
+  domusKit.begin(Category::Sensors,"Eve Air Pressure");
 
   SPAN_ACCESSORY("Pressure Sensor");  
     new PressureSensor();      
@@ -105,5 +105,5 @@ void setup() {
 
 void loop(){ 
 
-  homeSpan.poll();  
+  domusKit.poll();
 }

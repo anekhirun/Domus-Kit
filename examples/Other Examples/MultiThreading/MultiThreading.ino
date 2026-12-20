@@ -27,7 +27,7 @@
  
 // This sketch provides a variation of Example 1 (a Simple LightBulb Accessory) that demonstrates
 // the use of multi-threaded functionality to periodically flip the power of the light from a thread
-// outside of the main HomeSpan polling process.  You will be able to turn on/off the LightBulb
+// outside of the main DomusKit polling process.  You will be able to turn on/off the LightBulb
 // Accessory from the Home App as usual, but every 10 seconds the light will flip state automatically
 // (turning it ON if it is OFF, or turning it OFF if it is ON).
 
@@ -36,7 +36,7 @@
 
 // This sketch can be used with both single- and dual-processor devices.
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 Characteristic::On *power;                  // NEW!  Create a global pointer to the On() Characterstic (to be used below)
 
@@ -46,7 +46,7 @@ void setup() {
  
   Serial.begin(115200);
 
-  homeSpan.begin(Category::Lighting,"HomeSpan LightBulb");
+  domusKit.begin(Category::Lighting,"DomusKit LightBulb");
 
   new SpanAccessory();
     new Service::AccessoryInformation();
@@ -56,21 +56,21 @@ void setup() {
     new Service::LightBulb();
       power = new Characteristic::On();     // NEW!  Save the pointer to the On() Characteristic in the global variable, power
 
-  homeSpan.autoPoll();                      // NEW!  Start autopolling.  HomeSpan will run its polling process in separate thread
+  domusKit.autoPoll();                      // NEW!  Start autopolling.  DomusKit will run its polling process in separate thread
 }
 
 //////////////////////////////////////
 
 void loop(){
 
-  // NOTE: we DO NOT call homeSpan.poll() from this loop() since we already started polling in a separate thread above by calling homeSpan.autoPoll()
+  // NOTE: we DO NOT call domusKit.poll() from this loop() since we already started polling in a separate thread above by calling domusKit.autoPoll()
 
-  delay(10000);         // sleep for 10 seconds - note this has no effect on HomeSpan since the polling process is in a different thread
+  delay(10000);         // sleep for 10 seconds - note this has no effect on DomusKit since the polling process is in a different thread
 
   Serial.printf("*** Flipping power of Light!\n");
 
-  homeSpanPAUSE;                        // temporarily pause the HomeSpan polling process
+  domusKitPAUSE;                        // temporarily pause the DomusKit polling process
   power->setVal(1-power->getVal());     // flip the value of the On() Characteristic using the pointer we saved above
   
-} // note: once the end of the loop() code block is reached HomeSpan polling automatically resumes (no need to call homeSpanRESUME)
+} // note: once the end of the loop() code block is reached DomusKit polling automatically resumes (no need to call domusKitRESUME)
   

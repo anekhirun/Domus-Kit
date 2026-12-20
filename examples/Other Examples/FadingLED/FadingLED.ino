@@ -25,7 +25,7 @@
  *  
  ********************************************************************************/
 
-// HomeSpan Fading-LED Example.  Demonstrates use of:
+// DomusKit Fading-LED Example.  Demonstrates use of:
 //
 //    LedPin::fade() and LedPin::fadeStatus() methods
 //
@@ -39,7 +39,7 @@
 // will take a full 2 seconds to fade the LED from 0-100, but only 1 second to fade from half-brightness to
 // off.
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 
 ////////////////////////////////////
 
@@ -94,7 +94,7 @@ void setup() {
   
   Serial.begin(115200);
 
-  homeSpan.begin(Category::Lighting,"HomeSpan LED");
+  domusKit.begin(Category::Lighting,"DomusKit LED");
 
   SPAN_ACCESSORY("Fading LED");    
     new FadingLED(26,4);             // first argument is LED Pin, second argument is PushButton Pin
@@ -105,5 +105,5 @@ void setup() {
 
 void loop(){
     
-  homeSpan.poll(); 
+  domusKit.poll();
 }

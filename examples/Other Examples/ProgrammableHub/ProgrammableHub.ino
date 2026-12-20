@@ -27,17 +27,17 @@
 
 //////////////////////////////////////////////////////////////////
 //                                                              //
-//       HomeSpan: A HomeKit implementation for the ESP32       //
+//       DomusKit: A HomeKit implementation for the ESP32       //
 //       ------------------------------------------------       //
 //                                                              //
 //      Demonstrates how to implement a Web Server alongside    //
-//      of HomeSpan to create a Programmable Hub serving up to  //
+//      of DomusKit to create a Programmable Hub serving up to  //
 //      12 Configurable Lights.  Allows for dynamic changes     //
 //      to Accessories without needing to reboot                //
 //                                                              //
 //////////////////////////////////////////////////////////////////
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 #include <WebServer.h>                    // include WebServer library
 
 WebServer webServer(80);                  // create WebServer on port 80
@@ -77,18 +77,18 @@ void setup() {
 
   nvs_get_u32(savedData,"AID",&aidStore);                   // get AID, if it exists
 
-  homeSpan.setLogLevel(1);
+  domusKit.setLogLevel(1);
 
-  homeSpan.setHostNameSuffix("");             // use null string for suffix (rather than the HomeSpan device ID)
-  homeSpan.setPortNum(1201);                  // change port number for HomeSpan so we can use port 80 for the Web Server
-  homeSpan.setConnectionCallback(setupWeb);   // need to start Web Server after WiFi is established   
+  domusKit.setHostNameSuffix("");             // use null string for suffix (rather than the DomusKit device ID)
+  domusKit.setPortNum(1201);                  // change port number for DomusKit so we can use port 80 for the Web Server
+  domusKit.setConnectionCallback(setupWeb);   // need to start Web Server after WiFi is established
 
-  homeSpan.begin(Category::Lighting,"HomeSpan Light Hub",HUB_NAME);
+  domusKit.begin(Category::Lighting,"DomusKit Light Hub",HUB_NAME);
 
   new SpanAccessory(1);                                   // here we specified the AID=1 for clarity (it would default to 1 anyway if left blank)
     new Service::AccessoryInformation();
       new Characteristic::Identify();
-      new Characteristic::Name("HomeSpan Programmable Hub");
+      new Characteristic::Name("DomusKit Programmable Hub");
       new Characteristic::AccessoryFlags();
 
   for(int i=0;i<MAX_LIGHTS;i++){                         // create Light Accessories based on saved data
@@ -113,7 +113,7 @@ void setup() {
 ///////////////////////////
 
 void loop(){
-  homeSpan.poll();
+  domusKit.poll();
   webServer.handleClient();           // handle incoming web server traffic
 }
 
@@ -207,7 +207,7 @@ void deleteAccessory(int index){
     return;
   }
 
-  if(homeSpan.deleteAccessory(lightData[index].aid)){                            // if deleteAccessory() is true, a match has been found
+  if(domusKit.deleteAccessory(lightData[index].aid)){                            // if deleteAccessory() is true, a match has been found
     Serial.printf("Deleting Light Accessory:  Name='%s'\n",lightData[index].name);
 
     lightData[index].aid=0;
@@ -224,7 +224,7 @@ void deleteAccessory(int index){
 void deleteAllAccessories(const char *buf){
 
   for(int i=0;i<MAX_LIGHTS;i++){
-    homeSpan.deleteAccessory(lightData[i].aid);
+    domusKit.deleteAccessory(lightData[i].aid);
     lightData[i].aid=0;
   }
   
@@ -238,7 +238,7 @@ void deleteAllAccessories(const char *buf){
 
 void updateAccessories(const char *buf){
   
-  if(homeSpan.updateDatabase())
+  if(domusKit.updateDatabase())
     Serial.printf("Accessories Database updated.  New configuration number broadcasted...\n");
   else
     Serial.printf("Nothing to update - no changes were made!\n");
@@ -274,9 +274,9 @@ void setupWeb(int count){
 
   webServer.on("/", []() {
     
-    String response = "<html><head><title>HomeSpan Programmable Light Hub</title>";
+    String response = "<html><head><title>DomusKit Programmable Light Hub</title>";
     response += "<style>table, th, td {border: 1px solid black; border-collapse: collapse;} th, td { padding: 5px; text-align: center; } </style></head>\n";
-    response += "<body><h2>HomeSpan Lights</h2>";
+    response += "<body><h2>DomusKit Lights</h2>";
     response += "<form action='/addLight' method='get'>";
     response += "<table><tr><th style='text-align:left;'>Accessory</th><th>Dim?</th><th>Color Control</th><th>Action</th></tr>";
 
@@ -322,7 +322,7 @@ void setupWeb(int count){
 
     int index=atoi(webServer.arg(0).c_str());
 
-    String response = "<html><head><title>HomeSpan Programmable Light Hub</title><meta http-equiv='refresh' content = '3; url=/'/></head>";
+    String response = "<html><head><title>DomusKit Programmable Light Hub</title><meta http-equiv='refresh' content = '3; url=/'/></head>";
     response += "<body>Deleting Light Accessory '" +  String(lightData[index].name) + "'...</body></html>";
     
     deleteAccessory(index);
@@ -333,7 +333,7 @@ void setupWeb(int count){
 
   webServer.on("/deleteAll", []() {
 
-    String response = "<html><head><title>HomeSpan Programmable Light Hub</title><meta http-equiv='refresh' content = '3; url=/'/></head>";
+    String response = "<html><head><title>DomusKit Programmable Light Hub</title><meta http-equiv='refresh' content = '3; url=/'/></head>";
     response += "<body>Deleting All Light Accessories...</body></html>";    
 
     webServer.send(200, "text/html", response);
@@ -343,9 +343,9 @@ void setupWeb(int count){
 
   webServer.on("/update", []() {
 
-    String response = "<html><head><title>HomeSpan Programmable Light Hub</title><meta http-equiv='refresh' content = '3; url=/'/></head><body>";
+    String response = "<html><head><title>DomusKit Programmable Light Hub</title><meta http-equiv='refresh' content = '3; url=/'/></head><body>";
     
-    if(homeSpan.updateDatabase())
+    if(domusKit.updateDatabase())
       response += "Accessories Database updated.  New configuration number broadcasted...";
     else
       response += "Nothing to update - no changes were made...";
@@ -371,7 +371,7 @@ void setupWeb(int count){
         iName=i;
     }
 
-    String response = "<html><head><title>HomeSpan Programmable Light Hub</title><meta http-equiv='refresh' content = '3; url=/'/></head><body>";
+    String response = "<html><head><title>DomusKit Programmable Light Hub</title><meta http-equiv='refresh' content = '3; url=/'/></head><body>";
 
     if(iName!=-1){
       int index=addLight(webServer.arg(iName).c_str(),isDimmable,colorType);

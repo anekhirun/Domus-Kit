@@ -27,7 +27,7 @@
  
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 15: Saving Characteristic Status in NVS        //
@@ -36,7 +36,7 @@
 //                                                        //
 ////////////////////////////////////////////////////////////
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 #include "DEV_LED.h"     
 
 void setup() {
@@ -45,35 +45,35 @@ void setup() {
   //
   //    new Characteristic::Brightness(25);
   //
-  // in which case the value of the Brightness Characterisrtic is set to 25 when HomeSpan is powered up, or you can leave the argument blank:
+  // in which case the value of the Brightness Characterisrtic is set to 25 when DomusKit is powered up, or you can leave the argument blank:
   //
   //    new Characteristic::Brightness();
   //
-  // in which case HomeSpan will apply a default value.
+  // in which case DomusKit will apply a default value.
 
-  // These methods work fine, with the exception that if the HomeSpan device loses power, it will boot up according to the parameters above rather
+  // These methods work fine, with the exception that if the DomusKit device loses power, it will boot up according to the parameters above rather
   // than remembering the state of each Characteristic after you've made any changes via the Home App or by any other means within your sketch.
 
-  // In this Example 15 we will see how to instruct HomeSpan to automatically save the values of one or more Characteristics in the device's
+  // In this Example 15 we will see how to instruct DomusKit to automatically save the values of one or more Characteristics in the device's
   // non-volatile storage (NVS) so that they can be restored to their latest state if the power is cycled.  To do so, we call the constructor
   // for a Characteristic using TWO arguments as such:
   //
   //    new Characteristic::Brightness(25, true);
   //
-  // This instructs HomeSpan to set the Brightness to 25 the very first time the device is powered on, but to SAVE any changes to this Characteristic
+  // This instructs DomusKit to set the Brightness to 25 the very first time the device is powered on, but to SAVE any changes to this Characteristic
   // in NVS, AND RESTORE the last-saved value whenever the power is cycled!
   
-  // Note that though HomeSpan takes care of all the saving and restoring automatically for any Characteristic in which you set the second argument of
-  // the constructor to be "true," HomeSpan can't automatically perform any needed initialization of the physical appliance by itself.  In other words,
-  // if you change the Brightness to 55 from the Home App and then sometime later the device loses power, HomeSpan will restore the value of the
+  // Note that though DomusKit takes care of all the saving and restoring automatically for any Characteristic in which you set the second argument of
+  // the constructor to be "true," DomusKit can't automatically perform any needed initialization of the physical appliance by itself.  In other words,
+  // if you change the Brightness to 55 from the Home App and then sometime later the device loses power, DomusKit will restore the value of the
   // Brightness Characteristic to 55 on start-up, but you'll need to add some code to set the brightness of the actual LED once the value is restored.
   
-  // To see how this works in practice, we'll configure HomeSpan to operate two Dimmable LEDs, each with its own on/off PushButton.  As usual, all the code
+  // To see how this works in practice, we'll configure DomusKit to operate two Dimmable LEDs, each with its own on/off PushButton.  As usual, all the code
   // is implemented in DEV_LED.h, with comments highlighting all the new features.  See DEV_LED.h for full details.
   
   Serial.begin(115200);
 
-  homeSpan.begin(Category::Lighting,"HomeSpan LEDs");
+  domusKit.begin(Category::Lighting,"DomusKit LEDs");
 
   SPAN_ACCESSORY("LED Bridge");
 
@@ -89,7 +89,7 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
   
 } // end of loop()
 
@@ -105,6 +105,6 @@ void loop(){
 // However, if the new UUID/AID/IID happens to match a combination that was previously used for a different Characteristic, the value of the updated Characteristic
 // will restored to whatever is found under that key in the NVS, which will likely be incorrect. So...
 //
-// *** To clear all values stored in the NVS, type 'V' in the HomeSpan CLI.  This ensures that there are no stray key/value pairs in the NVS from prior iterations of your
+// *** To clear all values stored in the NVS, type 'V' in the DomusKit CLI.  This ensures that there are no stray key/value pairs in the NVS from prior iterations of your
 // configuration.
 //

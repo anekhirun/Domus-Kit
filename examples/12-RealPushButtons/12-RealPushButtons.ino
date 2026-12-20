@@ -27,7 +27,7 @@
  
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 12: Real PushButtons                           //
@@ -36,7 +36,7 @@
 //                                                        //
 ////////////////////////////////////////////////////////////
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 #include "DEV_LED.h"     
 
 void setup() {
@@ -49,7 +49,7 @@ void setup() {
 
   // One way to accomplish would be via custom code added to the loop() method of your derived Service that monitors a pushbutton,
   // checks when it is pressed, debounces button noise, performs some actions when pressed, and informs HomeKit of the actions with
-  // the setVal() method. Or you can simply use HomeSpan's built-in SpanButton() object.
+  // the setVal() method. Or you can simply use DomusKit's built-in SpanButton() object.
 
   // SpanButton() is a Service-level object, meaning it attaches itself to the last Service you define.  Typically you would instantiate
   // one of more SpanButton() objects directly inside the constructor for your derived Service.
@@ -73,9 +73,9 @@ void setup() {
   //      SpanButton::TRIGGER_ON_HIGH:  used for a button that connects pin to VCC (typically +3.3V)
   //      SpanButton::TRIGGER_ON_TOUCH: used when a pin is connected to a touch pad/sensor
 
-  // When a SpanButton() is first instantiated, HomeSpan configures the specified pin in accordance with the triggerType chosen.
+  // When a SpanButton() is first instantiated, DomusKit configures the specified pin in accordance with the triggerType chosen.
 
-  // Then, HomeSpan continuously polls all pins with associated SpanButton() objects and checks for triggers, which indicates the button was
+  // Then, DomusKit continuously polls all pins with associated SpanButton() objects and checks for triggers, which indicates the button was
   // pressed, but not yet released.  It then starts a timer.  If the button is released after being pressed for less than singleTime milliseconds,
   // nothing happens.  If the button is released after being pressed for more than singleTime milliseconds, but for less than longTime milliseconds,
   // a SINGLE press is triggered, unless you press once again within doubleTime milliseconds to trigger a DOUBLE press.  If the button is held for more
@@ -88,7 +88,7 @@ void setup() {
   // To use SpanButton() within a derived Service you need to implement a button() method.  Similar to the loop() method, your button()
   // method will typically contain some combination of getVal() functions and setVal() functions, along with code that performs some set
   // of actions on the physical device (seting pins high or low, turning on fans, etc).  However, in contrast to the loop() method, which
-  // is called by HomeSpan every polling cycle, HomeSpan only calls the button() method when a button attached to the Service registers a
+  // is called by DomusKit every polling cycle, DomusKit only calls the button() method when a button attached to the Service registers a
   // SINGLE, DOUBLE, or LONG press.
 
   // Also in contrast with the loop method, the button() method takes two 'int' arguments, and should defined as follows:
@@ -100,8 +100,8 @@ void setup() {
   // of the numbers 0, 1, and 2 (this is recommended, though you will see in Example 16 why these integers can't be replaced by a C++ enum class).
   
   // Of course you can replace the variables "pin" and "pressType" with your own names.  The only requirement is the definition conform to
-  // the "void button(int, int)" signature.  When HomeSpan first starts up it checks all Services containing one or more SpanButton() instances to
-  // ensure you've implemented your own button(int, int) method.  If not, HomeSpan will print a warning message on the Serial Monitor.  Nothing bad
+  // the "void button(int, int)" signature.  When DomusKit first starts up it checks all Services containing one or more SpanButton() instances to
+  // ensure you've implemented your own button(int, int) method.  If not, DomusKit will print a warning message on the Serial Monitor.  Nothing bad
   // happens if you instantiate a SpanButton() but forget to create the button() method, or you create it with the wrong parameters. But nothing good
   // happens either - button presses are just ignored.
   //
@@ -131,9 +131,9 @@ void setup() {
   
   Serial.begin(115200);
 
-  homeSpan.setLogLevel(1);
+  domusKit.setLogLevel(1);
 
-  homeSpan.begin(Category::Lighting,"HomeSpan PushButtons");
+  domusKit.begin(Category::Lighting,"DomusKit PushButtons");
 
   SPAN_ACCESSORY("PushButton LED");           // The Dimmable LED Accessory (note no Bridge Accessory needed in this example)  
     new DEV_DimmableLED(17,23,5,18);          // NEW! added three extra arguments to specify the pin numbers for three SpanButtons() - see DEV_LED.h
@@ -144,7 +144,7 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
   
 } // end of loop()
 
@@ -213,19 +213,19 @@ void loop(){
   // The definitions for SpanButton::TRIGGER_ON_TOUCH are more complicated since the ESP32 touch sensor library returns either a 2-byte
   // or 4-byte numeric value when the state of pin configured as a touch sensor is read, rather than a simple 0 or 1.  The triggerType
   // function must therefore compare the value read from the touch sensor pin to some pre-computed "threshold" to determine whether or not
-  // the touch pad has in fact been touched.  This is the threshold value that HomeSpan auto-calibrates for you as described above.  
+  // the touch pad has in fact been touched.  This is the threshold value that DomusKit auto-calibrates for you as described above.
   // 
   // Making things even more complex is that the ESP32 touch pins work in the reverse direction as touch pins on the ESP32-S2 and ESP32-S3.
   // On the former, the values read from a touch sensor DECREASE when the touch pad is touched.  On the latter, the values increase when the
-  // touch pad is touched.  This means that for ESP32 devices, HomeSpan uses the following definition for SpanButton::TRIGGER_ON_TOUCH:
+  // touch pad is touched.  This means that for ESP32 devices, DomusKit uses the following definition for SpanButton::TRIGGER_ON_TOUCH:
   //
   //    boolean TRIGGER_ON_TOUCH(int pinArg) { return ( touchRead(pinArg) < threshold ); }
   //
-  // whereas on ESP32-S2 and ESP32-S3 devices, HomeSpan uses a definition that flips the direction of the comparison:
+  // whereas on ESP32-S2 and ESP32-S3 devices, DomusKit uses a definition that flips the direction of the comparison:
   //
   //    boolean TRIGGER_ON_TOUCH(int pinArg) { return ( touchRead(pinArg) > threshold ); }
   //
-  // For ESP32-C3 devices, HomeSpan does not define TRIGGER_ON_TOUCH at all since there are no touch pins on an ESP32-C3 device!  The compiler
+  // For ESP32-C3 devices, DomusKit does not define TRIGGER_ON_TOUCH at all since there are no touch pins on an ESP32-C3 device!  The compiler
   // will throw an error if you try to create a SpanButton with triggerType=SpanButton::TRIGGER_ON_TOUCH, or if you call either of the
   // calibration functions above.
   //
@@ -233,9 +233,9 @@ void loop(){
   // CREATING YOUR OWN triggerType FUNCTION
   // --------------------------------------
 
-  // You are not limited to choosing among HomeSpan's three built-in triggerType functions. You can instead create your own triggerType function
+  // You are not limited to choosing among DomusKit's three built-in triggerType functions. You can instead create your own triggerType function
   // and pass it to SpanButton as the triggerType parameter in the SpanButton constructor.  Your function must be of the form `boolean func(int)`,
-  // and should return TRUE if the "pushbutton" associated with the pin number that HomeSpan passes to your function as the integer argument
+  // and should return TRUE if the "pushbutton" associated with the pin number that DomusKit passes to your function as the integer argument
   // has been "pressed", or FALSE if it has not.  This allows you to expand the used of SpanButton to work with pin multiplexers, pin extenders,
   // or any device that may require custom handling via a third-party library.
   //
@@ -255,7 +255,7 @@ void loop(){
   //    new SpanButton(23,[](int mcpPin)->boolean{ return ( !mcp.digitalRead(mcpPin) ); });
   //
   // Note: If you create your own triggerType function, don't forget to perform any initialization of the "pin", or setup/configuration of a
-  // pin extender, etc., prior to instantiating a SpanButton that uses your custom function.  HomeSpan cannot do this for you.
+  // pin extender, etc., prior to instantiating a SpanButton that uses your custom function.  DomusKit cannot do this for you.
   //
   
   

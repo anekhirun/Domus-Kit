@@ -27,7 +27,7 @@
  
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 9: Service Loops (and Event Notifications)     //
@@ -36,18 +36,18 @@
 //                                                        //
 ////////////////////////////////////////////////////////////
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 #include "DEV_Sensors.h" 
 
 void setup() {
 
-  // So far we've seen that HomeSpan allows you to create derived Services with their own constructors and update() methods.  For many applications, this
+  // So far we've seen that DomusKit allows you to create derived Services with their own constructors and update() methods.  For many applications, this
   // will be all that is needed.  However, for many other types of applications you may need to take action or perform some background operations without
   // any prompting or requests from HomeKit.
 
   // To perform background operations and actions, every Service implements a loop() method.  The default loop() method is to do nothing, which has been
   // fine for all our prior examples.  But if you need to perform some continuous background action, all you need to do is implement a loop() method for
-  // your derived Service.  At the end of each HomeSpan polling cycle, the loop() method is called for each Service that implements its own code.
+  // your derived Service.  At the end of each DomusKit polling cycle, the loop() method is called for each Service that implements its own code.
   // In this fashion, the loop() method is similar to the main loop() method in the Arduino IDE itself - except it can be customized for each Service.
 
   // In this Example 12 we explore the use of loop() methods to implement two new accessories - a Temperature Sensor and an Air Quality Sensor.  Of course
@@ -59,18 +59,18 @@ void setup() {
   // reflected in the HomeKit Controller.  This may be strictly for information purposes (such as a temperature sensor) or could be used by HomeKit itself
   // to trigger other devices (as might occur if implementing a Door Sensor).
 
-  // Fortunately, HomeSpan makes communicating the values of Characteristics back to HomeKit easy.  In prior examples we saw how getVal() and getNewVal()
+  // Fortunately, DomusKit makes communicating the values of Characteristics back to HomeKit easy.  In prior examples we saw how getVal() and getNewVal()
   // are used to read current and updated Characteristic values requested by HomeKit.  To perform the reverse, we simply use a method called setVal().
-  // Setting the value of a Characteristic with this function does two things.  First, it causes HomeSpan to send an Event Notification message back to HomeKit
-  // letting HomeKit know the new value of the Characteristic.  Since messages create network traffic, HomeSpan keeps track of all setVal() changes across
+  // Setting the value of a Characteristic with this function does two things.  First, it causes DomusKit to send an Event Notification message back to HomeKit
+  // letting HomeKit know the new value of the Characteristic.  Since messages create network traffic, DomusKit keeps track of all setVal() changes across
   // all Services and creates one a single Event Notification message reporting all the changes togther at the end of each polling cycle.
 
-  // The second thing that HomeSpan does when you change the value of a Characteristic with setVal() is to reset an internal timer for that Characteristic that
+  // The second thing that DomusKit does when you change the value of a Characteristic with setVal() is to reset an internal timer for that Characteristic that
   // keeps track of how long it's been since the last modification, whether from a previous setVal() instruction, or by HomeKit itself via a call to update().
   // You can query the time since the last modificaton using the method timeVal() which returns the elapsed time in milliseconds.  By calling this function from 
   // within loop() you can determine when it's time for a new sensor read, or when to perform some other action.
 
-  // NOTE: It it NOT recommended to continuously change Characteristic values using setVal() as this will generate a lot of network traffic since HomeSpan
+  // NOTE: It it NOT recommended to continuously change Characteristic values using setVal() as this will generate a lot of network traffic since DomusKit
   // sends Event Notifications back to all registered HomeKit Controllers.  It's fine to perform internal calculations, generate signals on different pins,
   // and perform any other internal actions you may need as frequently as you require.  But limit the use of setVal() to a reasonable frequency, such as maybe
   // one per minute for a temperature sensor.  Do not use setVal() unless the value of the Characteristic changes, but do use it to immediately inform HomeKit of
@@ -87,9 +87,9 @@ void setup() {
   
   Serial.begin(115200);
 
-  homeSpan.setLogLevel(1);
+  domusKit.setLogLevel(1);
   
-  homeSpan.begin(Category::Sensors,"HomeSpan Sensors");
+  domusKit.begin(Category::Sensors,"DomusKit Sensors");
 
   SPAN_ACCESSORY("Sensor Bridge");                  // The Bridge Accessory
 
@@ -105,7 +105,7 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
   
 } // end of loop()
 

@@ -27,49 +27,49 @@
  
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 1: A non-functioning on/off light control      //
-//            constructed from basic HomeSpan components  //
+//            constructed from basic DomusKit components  //
 //                                                        //
 ////////////////////////////////////////////////////////////
 
 
-  // WELCOME TO HOMESPAN!
+  // WELCOME TO DOMUSKIT!
   
-  // This first example introduces the HomeSpan library and demonstrates how to implement a simple on/off light control
-  // using a combination of HomeSpan Accessory, Service, and Characteristic objects.  Once this sketch has been uploaded
-  // to your HomeSpan device and the device is paired to your home, a new "lightbulb" tile will appear in the Home App of your iPhone,
+  // This first example introduces the DomusKit library and demonstrates how to implement a simple on/off light control
+  // using a combination of DomusKit Accessory, Service, and Characteristic objects.  Once this sketch has been uploaded
+  // to your DomusKit device and the device is paired to your home, a new "lightbulb" tile will appear in the Home App of your iPhone,
   // iPad, or Mac.
   
   // Though the tile will be fully operational (i.e. you can change the status of the lightbulb from "on" or "off"), we won't yet connect
-  // an actual light or LED to the HomeSpan device, so nothing real will light up.  Instead, in this and the next few examples, we'll focus
+  // an actual light or LED to the DomusKit device, so nothing real will light up.  Instead, in this and the next few examples, we'll focus
   // on learning about the different ways HomeKit controls can be configured.  Starting in Example 5, we'll connect an LED to the device
   // and introduce the methods that actually turn the LED on and off from your Home App.
 
-  // NOTE: All HomeSpan examples are best understood when reviewed in conjunction with the documentation provided on the HomeSpan GitHub page.
-  // See https://github.com/HomeSpan/HomeSpan for details and references.  In particular, you may want to review the HomeSpan API Overview
+  // NOTE: All DomusKit examples are best understood when reviewed in conjunction with the documentation provided on the DomusKit GitHub page.
+  // See https://github.com/HomeSpan/HomeSpan for details and references.  In particular, you may want to review the DomusKit API Overview
   // page before proceeding.
 
   // LET'S GET STARTED...
 
-#include "HomeSpan.h"         // HomeSpan sketches always begin by including the HomeSpan library
+#include "DomusKit.h"         // DomusKit sketches always begin by including the DomusKit library
 
-void setup() {                // Your HomeSpan code should be placed within the standard Arduino setup() function
+void setup() {                // Your DomusKit code should be placed within the standard Arduino setup() function
  
-  Serial.begin(115200);       // Start a serial connection so you can receive HomeSpan diagnostics and control the device using HomeSpan's Command-Line Interface (CLI)
+  Serial.begin(115200);       // Start a serial connection so you can receive DomusKit diagnostics and control the device using DomusKit's Command-Line Interface (CLI)
 
-  // The HomeSpan library creates a global object named "homeSpan" that encapsulates all HomeSpan functionality.
-  // The begin() method is used to initialize HomeSpan and start all HomeSpan processes.
+  // The DomusKit library creates a global object named "domusKit" that encapsulates all DomusKit functionality.
+  // The begin() method is used to initialize DomusKit and start all DomusKit processes.
   
   // The first two parameters are the Device Category and Device Name, which are used by HomeKit to configure the icon and name
-  // of the device shown in the Home App when initially pairing a HomeSpan device with your iPhone.  Other optional
-  // parameters for the begin() method are detailed in the HomeSpan API Reference.
+  // of the device shown in the Home App when initially pairing a DomusKit device with your iPhone.  Other optional
+  // parameters for the begin() method are detailed in the DomusKit API Reference.
   
-  // IMPORTANT: The Device Name you choose below MUST BE UNIQUE across all your HomeSpan devices!
+  // IMPORTANT: The Device Name you choose below MUST BE UNIQUE across all your DomusKit devices!
 
-  homeSpan.begin(Category::Lighting,"HomeSpan LightBulb");   // initializes HomeSpan; sets the Device Name to "HomeSpan Lightbulb" and the Device Category to Lighting
+  domusKit.begin(Category::Lighting,"DomusKit LightBulb");   // initializes DomusKit; sets the Device Name to "DomusKit Lightbulb" and the Device Category to Lighting
 
   // Next, we construct a simple HAP Accessory Database with a single Accessory containing two Services,
   // each with their own required and some optional Characteristics.
@@ -99,7 +99,7 @@ void setup() {                // Your HomeSpan code should be placed within the 
   // The other four optional Characteristics are for informational purposes only --- their values are displayed in the Home App's Settings Panel for each Accessory.
   // Feel free to uncomment the lines and implement any combination of them, or none at all.
                                                       
-      // new Characteristic::Manufacturer("HomeSpan");   // Manufacturer of the Accessory (arbitrary text string, and can be the same for every Accessory)
+      // new Characteristic::Manufacturer("DomusKit");   // Manufacturer of the Accessory (arbitrary text string, and can be the same for every Accessory)
       // new Characteristic::SerialNumber("123-ABC");    // Serial Number of the Accessory (arbitrary text string, and can be the same for every Accessory)
       // new Characteristic::Model("120-Volt Lamp");     // Model of the Accessory (arbitrary text string, and can be the same for every Accessory)
       // new Characteristic::FirmwareRevision("0.9");    // Firmware of the Accessory (arbitrary text string, and can be the same for every Accessory)
@@ -119,14 +119,14 @@ void setup() {                // Your HomeSpan code should be placed within the 
 
 void loop(){
 
-  // The code in setup above implements the Accessory Attribute Database, but performs no operations.  HomeSpan itself must be
+  // The code in setup above implements the Accessory Attribute Database, but performs no operations.  DomusKit itself must be
   // continuously polled to look for requests from Controllers, such as the Home App on your iPhone.  The poll() method below is all that
   // is needed to perform this continuously in each iteration of loop()
   
-  homeSpan.poll();         // run HomeSpan!
+  domusKit.poll();         // run DomusKit!
   
 } // end of loop()
 
-// Congratulations!  You've created your first HomeSpan sketch, ready to be uploaded to your ESP32 board and paired with HomeKit.
+// Congratulations!  You've created your first DomusKit sketch, ready to be uploaded to your ESP32 board and paired with HomeKit.
 //
 //

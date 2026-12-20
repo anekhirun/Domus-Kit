@@ -27,7 +27,7 @@
  
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 2: A simple on/off ceiling fan with two        //
@@ -36,7 +36,7 @@
 ////////////////////////////////////////////////////////////
 
 
-#include "HomeSpan.h"         // Always start by including the HomeSpan library
+#include "DomusKit.h"         // Always start by including the DomusKit library
 
 void setup() {
 
@@ -49,7 +49,7 @@ void setup() {
    
   Serial.begin(115200);
 
-  homeSpan.begin(Category::Fans,"HomeSpan Ceiling Fan");    // Initialize HomeSpan - note the Category has been set to "Fans"
+  domusKit.begin(Category::Fans,"DomusKit Ceiling Fan");    // Initialize DomusKit - note the Category has been set to "Fans"
 
   new SpanAccessory();
   
@@ -121,6 +121,6 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
   
 } // end of loop()

@@ -4,8 +4,8 @@
 ////////////////////////////////////
 
 // NOTE: This example is constructed only for the purpose of demonstrating how to
-// emulate a pushbutton in HomeSpan.  The length of the blinking routine is MUCH longer
-// than HomeSpan should spend on an update().  To see how this effects HomeKit, try changing
+// emulate a pushbutton in DomusKit.  The length of the blinking routine is MUCH longer
+// than DomusKit should spend on an update().  To see how this effects HomeKit, try changing
 // the number of blinks to 50, or keep it at 3 and increase the delay times in update() so
 // that the blink routine takes 10 seconds or more. When activated, HomeKit will think the
 // device has become non-responsive if it does not receive a return message from update() within

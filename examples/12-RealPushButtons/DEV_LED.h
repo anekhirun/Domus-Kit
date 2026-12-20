@@ -129,13 +129,13 @@ struct DEV_DimmableLED : Service::LightBulb {       // Dimmable LED
     
     // Note the line below is similar to, but not the same as, the ledPin->set function used in the update() method above.  Within the
     // update() method we used getNewVal() because we wanted to change the LED to match the NEW VALUES requested by the user via the
-    // HomeKit Controller.  We did not need to (and must not) use setVal() to modify these values in the update() method since HomeSpan
+    // HomeKit Controller.  We did not need to (and must not) use setVal() to modify these values in the update() method since DomusKit
     // automatically does this for us, provided we return StatusCode::OK at the end of the update() method.
     
     // But in the button() method, getNewVal() means nothing, since the button() method is not called by HomeKit in response to a user request
     // from a HomeKit Controller interface.  Instead, we are manually changing the values of one or more Characteristic using setVal() in response
     // to SINGLE, DOUBLE, and LONG SpanButton requests.  These changes are instantaneous, so we can retreive the new values with a subsequent call to getVal(),
-    // as shown below.  As usual, HomeSpan will send Event Notifications to all registered HomeKit Controllers letting them know about any changes
+    // as shown below.  As usual, DomusKit will send Event Notifications to all registered HomeKit Controllers letting them know about any changes
     // we made using setVal(). 
     
     ledPin->set(power->getVal()*level->getVal());       // update the physical LED to reflect the new values

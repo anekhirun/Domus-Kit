@@ -27,14 +27,14 @@
  
 ////////////////////////////////////////////////////////////
 //                                                        //
-//    HomeSpan: A HomeKit implementation for the ESP32    //
+//    DomusKit: A HomeKit implementation for the ESP32    //
 //    ------------------------------------------------    //
 //                                                        //
 // Example 11: Emulated PushButtons                       //
 //                                                        //
 ////////////////////////////////////////////////////////////
 
-#include "HomeSpan.h" 
+#include "DomusKit.h"
 #include "DEV_Blinker.h"     
 
 void setup() {
@@ -47,7 +47,7 @@ void setup() {
    // Rather, a pushbutton performs some action when it's pushed, and that's all it does until it's pushed
    // again.
    //
-   // Though HomeKit does not contain such a Characteristic, it's easy to emulate in HomeSpan.  To do so, simply
+   // Though HomeKit does not contain such a Characteristic, it's easy to emulate in DomusKit.  To do so, simply
    // define a Service with a boolen Characteristic (such as the On() Characteristic), and create an update()
    // method to peform the operations to be executed when the "pushbutton" is "pressed" (i.e. set to true).
    // 
@@ -60,7 +60,7 @@ void setup() {
    // a request to update(), AND THEN resetting itself automatically to the "off" position a second or two later.
    // This would indeed emulate a light-up pushbutton.
    //
-   // Fortunately, it is easy to emulate this in HomeSpan through the use of a Service's loop() function. Simply
+   // Fortunately, it is easy to emulate this in DomusKit through the use of a Service's loop() function. Simply
    // code a derived Service as you normally would with its own update() method, and implement a loop() method
    // that "resets" one or more Characteristics after a set period of time.  This is similar to what we did in the
    // with loop() methods in the prior two examples, except a lot simpler since the only logic is to set the value
@@ -78,7 +78,7 @@ void setup() {
 
   Serial.begin(115200);
 
-  homeSpan.begin(Category::Lighting,"HomeSpan Blinker");
+  domusKit.begin(Category::Lighting,"DomusKit Blinker");
   
   SPAN_ACCESSORY("LED Blinker");                            // The LED BLinker Accessory
     new DEV_Blinker(16,3);                                  // DEV_Blinker takes two arguments - pin, and number of times to blink
@@ -89,6 +89,6 @@ void setup() {
 
 void loop(){
   
-  homeSpan.poll();
+  domusKit.poll();
   
 } // end of loop()
