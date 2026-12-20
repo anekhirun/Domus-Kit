@@ -83,6 +83,21 @@ LedC::LedC(uint8_t pin, uint16_t freq, boolean invert){
 
 ///////////////////
 
+LedC::~LedC(){
+
+  if(channel){
+    int ch=channel->channel;
+    int mode=channel->speed_mode;
+    ledc_stop((ledc_mode_t)mode, (ledc_channel_t)ch, 0);
+    delete channelList[ch][mode];
+    channelList[ch][mode]=NULL;
+    channel=NULL;
+    timer=NULL;
+  }
+}
+
+///////////////////
+
 LedPin::LedPin(uint8_t pin, float level, uint16_t freq, boolean invert) : LedC(pin, freq, invert){
   
   if(!channel){
@@ -114,10 +129,12 @@ LedPin::LedPin(uint8_t pin, float level, uint16_t freq, boolean invert) : LedC(p
 
 void LedPin::set(float level){
 
-  if(!channel)
+  if(!channel || isnan(level))
     return;
 
-  if(level>100)
+  if(level<0)
+    level=0;
+  else if(level>100)
     level=100;
 
   float d=level*(pow(2,(int)timer->duty_resolution)-1)/100.0;  
@@ -130,13 +147,15 @@ void LedPin::set(float level){
 
 int LedPin::fade(float level, uint32_t fadeTime, int fadeType){
 
-  if(!channel)
+  if(!channel || isnan(level))
     return(1);
 
   if(fadeState==FADING)       // fading already in progress
     return(1);                // return error
 
-  if(level>100)
+  if(level<0)
+    level=0;
+  else if(level>100)
     level=100;
 
   float d=level*(pow(2,(int)timer->duty_resolution)-1)/100.0;
@@ -145,7 +164,10 @@ int LedPin::fade(float level, uint32_t fadeTime, int fadeType){
     fadeTime*=fabs((float)ledc_get_duty(channel->speed_mode,channel->channel)-d)/(float)(pow(2,(int)timer->duty_resolution)-1);
 
   fadeState=FADING;
-  ledc_set_fade_time_and_start(channel->speed_mode,channel->channel,d,fadeTime,LEDC_FADE_NO_WAIT);
+  if(ledc_set_fade_time_and_start(channel->speed_mode,channel->channel,d,fadeTime,LEDC_FADE_NO_WAIT)!=ESP_OK){
+    fadeState=NOT_FADING;
+    return(1);
+  }
   return(0);
 }
 
@@ -176,6 +198,18 @@ void LedPin::HSVtoRGB(float h, float s, float v, float *r, float *g, float *b ){
   // h = [0,360]
   // s = [0,1]
   // v = [0,1]
+
+  h = fmodf(h, 360.0f);
+  if(h < 0)
+    h += 360.0f;
+  if(s < 0)
+    s = 0;
+  else if(s > 1)
+    s = 1;
+  if(v < 0)
+    v = 0;
+  else if(v > 1)
+    v = 1;
 
   int i;
   float f, p, q, t;
@@ -244,7 +278,10 @@ ServoPin::ServoPin(uint8_t pin, double initDegrees, uint16_t minMicros, uint16_t
   this->minMicros=minMicros;
   this->maxMicros=maxMicros;
   this->minDegrees=minDegrees;
-  microsPerDegree=(double)(maxMicros-minMicros)/(maxDegrees-minDegrees);
+  if(maxDegrees==minDegrees)
+    microsPerDegree=0;
+  else
+    microsPerDegree=(double)(maxMicros-minMicros)/(maxDegrees-minDegrees);
 
   set(initDegrees);
       
@@ -259,14 +296,16 @@ void ServoPin::set(double degrees){
 
   if(!isnan(degrees)){
     double usec=(degrees-minDegrees)*microsPerDegree+minMicros;
+    double lowMicros=fmin((double)minMicros,(double)maxMicros);
+    double highMicros=fmax((double)minMicros,(double)maxMicros);
     
-    if(usec<minMicros)
-      usec=minMicros;
-    else if(usec>maxMicros)
-      usec=maxMicros;
-  
+    if(usec<lowMicros)
+      usec=lowMicros;
+    else if(usec>highMicros)
+      usec=highMicros;
+
     usec*=timer->freq_hz/1e6*(pow(2,(int)timer->duty_resolution)-1);
-  
+
     channel->duty=usec;
   } else {
     channel->duty=0;

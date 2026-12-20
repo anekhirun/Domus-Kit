@@ -77,9 +77,9 @@ class StepperControl {
   float accelSize=0;
   downLink_t downLinkData;
 
-  TaskHandle_t motorTaskHandle;
-  QueueHandle_t upLinkQueue;
-  QueueHandle_t downLinkQueue;
+  TaskHandle_t motorTaskHandle = NULL;
+  QueueHandle_t upLinkQueue = NULL;
+  QueueHandle_t downLinkQueue = NULL;
 
   void waitForAck();
   virtual void onStep(boolean direction)=0;
@@ -90,7 +90,10 @@ class StepperControl {
 
   public:
 
+  HS_NEW_DELETE
+
   StepperControl(uint32_t priority=1, uint32_t cpu=0);
+  virtual ~StepperControl();
   virtual StepperControl *setStepType(int mode){return(this);};
   StepperControl *setAccel(float accelSize, float accelSteps);
   void move(int nSteps, uint32_t msDelay, endAction_t endAction=NONE);

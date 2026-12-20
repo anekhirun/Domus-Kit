@@ -59,11 +59,14 @@ class LedC {
     static ledc_timer_config_t *timerList[LEDC_TIMER_MAX][LEDC_SPEED_MODE_MAX];
     
     ledc_channel_config_t *channel=NULL;
-    ledc_timer_config_t *timer;
+    ledc_timer_config_t *timer=NULL;
     
     LedC(uint8_t pin, uint16_t freq, boolean invert=false);
 
   public:
+    HS_NEW_DELETE
+    virtual ~LedC();
+
     int getPin(){return(channel?channel->gpio_num:-1);}               // returns the pin number
 
     operator bool(){         // override boolean operator to return true/false if creation succeeded/failed
@@ -89,7 +92,7 @@ class LedPin : public LedC {
     };
 
   private:
-    int fadeState=NOT_FADING;
+    volatile int fadeState=NOT_FADING;
     static bool fadeCallback(const ledc_cb_param_t *param, void *arg);
     static boolean fadeInitialized;
 

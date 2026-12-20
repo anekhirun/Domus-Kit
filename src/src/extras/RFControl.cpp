@@ -61,7 +61,22 @@ RFControl::RFControl(uint8_t pin, boolean refClock){
   memset((void *)&copy_config, 0, sizeof(rmt_copy_encoder_config_t));
   rmt_new_copy_encoder(&copy_config, &encoder);                           // create copy encoder
 }
- 
+
+///////////////////
+
+RFControl::~RFControl(){
+
+  if(encoder!=NULL){
+    rmt_del_encoder(encoder);
+    encoder=NULL;
+  }
+  if(tx_chan!=NULL){
+    rmt_disable(tx_chan);
+    rmt_del_channel(tx_chan);
+    tx_chan=NULL;
+  }
+}
+
 ///////////////////
 
 void RFControl::start(uint8_t nCycles, uint8_t tickTime){     // starts transmission of pulses from internal data structure, repeated for nCycles
@@ -72,8 +87,13 @@ void RFControl::start(uint8_t nCycles, uint8_t tickTime){     // starts transmis
 
 void RFControl::start(uint32_t *data, size_t nData, uint8_t nCycles, uint8_t tickTime){     // starts transmission of pulses from specified data pointer, repeated for nCycles
 
-  if(channel<0 || nData==0)
+  if(channel<0 || nData==0 || nCycles==0)
     return;
+
+  if(tickTime==0){
+    ESP_LOGE(RFControl_TAG,"tickTime must be greater than zero");
+    return;
+  }
 
   rmt_ll_tx_set_channel_clock_div(&RMT, channel, tickTime);      // set clock divider
 
@@ -117,9 +137,9 @@ void RFControl::phase(uint32_t nTicks, uint8_t phase){
     nTicks-=ticks;
 
     if(lowWord)
-      data.push_back(ticks | (phase?(1<<15):0));
+      data.push_back(ticks | (phase?(uint32_t(1)<<15):0));
     else
-      data.back()|=ticks<<16 | (phase?(1<<31):0);
+      data.back()|=uint32_t(ticks)<<16 | (phase?(uint32_t(1)<<31):0);
   
     lowWord=!lowWord;
   }

@@ -29,6 +29,14 @@
 
 #include <Arduino.h>
 
+#if __has_include("../../PSRAM.h")
+#include "../../PSRAM.h"
+#endif
+
+#ifndef HS_NEW_DELETE
+#define HS_NEW_DELETE void *operator new(size_t size){return(malloc(size));} void operator delete(void *p){free(p);}
+#endif
+
 [[maybe_unused]] static const char* BLINKER_TAG = "Blinker";
 
 ////////////////////////////////
@@ -37,7 +45,10 @@
 
 class Blinkable {
   public:
+
+  HS_NEW_DELETE
   
+  virtual ~Blinkable() = default;
   virtual void on()=0;
   virtual void off()=0;
   virtual int getPin()=0;
@@ -69,7 +80,10 @@ class Blinker {
 
   public:
 
+  HS_NEW_DELETE
+
   Blinker(Blinkable *led, uint16_t autoOffDuration=0);
+  ~Blinker() { stop(); }
 
 //  Creates a generic blinking LED in a separate task thread
 //

@@ -53,6 +53,9 @@
 class Pixel : public Blinkable {
 
   public:
+    static constexpr uint8_t MAX_PIXEL_BYTES = 8;
+    static constexpr uint8_t PIXEL_PAD = 0xFF;
+
     struct Color {
       uint8_t col[5];
 
@@ -96,7 +99,16 @@ class Pixel : public Blinkable {
       Color CCT(float temp, float v, float wTemp, float cTemp){
         col[0]=0;
         col[1]=0;
-        col[2]=0;        
+        col[2]=0;
+        if(v<0)
+          v=0;
+        else if(v>100)
+          v=100;
+        if(cTemp<=wTemp){
+          col[3]=255*(v/100.0f);
+          col[4]=0;
+          return(*this);
+        }
         if(temp<wTemp)
           temp=wTemp;
         else if(temp>cTemp)
@@ -135,9 +147,13 @@ class Pixel : public Blinkable {
   
   private:
     typedef struct {
-      Pixel* pixel;
+      rmt_symbol_word_t bit0;
+      rmt_symbol_word_t bit1;
+      uint8_t bytesPerPixel;
+      uint8_t symbolsPerPixel;
+      uint8_t map[MAX_PIXEL_BYTES];
       bool multiColor;
-    } callbackArgs_t;
+    } encodeCtx_t;
     
     static IRAM_ATTR size_t pixelEncodeCallback(const void *colors, size_t symbolsTotal,
                      size_t symbolsWritten, size_t symbolsFree,
@@ -147,23 +163,19 @@ class Pixel : public Blinkable {
     int channel=-1;
     char *pType=NULL;
     rmt_channel_handle_t tx_chan = NULL;
-    rmt_encoder_handle_t encoder;
-    callbackArgs_t callbackArgs;
+    rmt_encoder_handle_t encoder = NULL;
+    encodeCtx_t *encodeCtx = NULL;
 
-    rmt_symbol_word_t bit0;        // timing symbol for bit0
-    rmt_symbol_word_t bit1;        // timing symbol for bit1
     uint32_t resetTime;            // minimum time (in usec) between pulse trains
-    uint8_t bytesPerPixel;         // WC=2, RGB=3, RGBW=4, RGBWC=5
-    uint8_t symbolsPerPixel;       // will be set to bytesPerPixel * 8
     float warmTemp=2000;           // default temperature (in Kelvin) of warm-white LED
     float coolTemp=7000;           // defult temperature (in Kelvin) of cool-white LED
-    uint8_t map[5];                // color map representing order in which color bytes are transmitted
     Color onColor;                 // color used for on() command
 
     void transmit(const Color *c, size_t nPixels, boolean multiColor);    // transmits Colors to the LED strand; setting multiColor to false repeats Color in c[0] for all nPixels
 
   public:
     Pixel(int pin, const char *pixelType="GRB");                          // creates addressable single-wire LED of pixelType connected to pin (such as the SK68 or WS28)   
+    ~Pixel();
     void set(const Color *c, size_t nPixels){transmit(c,nPixels,true);}   // sets colors of nPixels based on array of Colors c
     void set(Color c, size_t nPixels=1){transmit(&c,nPixels,false);}      // sets color of nPixels to be equal to specific Color c
     
@@ -177,7 +189,14 @@ class Pixel : public Blinkable {
     Pixel *setTiming(float high0, float low0, float high1, float low1, uint32_t lowReset);          // changes default timings for bit pulse - note parameters are in MICROSECONDS
     Pixel *setTemperatures(float wTemp, float cTemp){warmTemp=wTemp;coolTemp=cTemp;return(this);}   // changes default warm-white and cool-white LED temperatures (in Kelvin)
         
-    boolean hasColor(char c){return(strchr(pType,toupper(c))!=NULL || strchr(pType,tolower(c))!=NULL);}   // returns true if pixelType includes c (case-insensitive)
+    boolean hasColor(char c){
+      if(pType==NULL)
+        return(false);
+      char u=(char)toupper((unsigned char)c);
+      if(u=='X' || u=='-' || u=='\0')
+        return(false);
+      return(strchr(pType,u)!=NULL || strchr(pType,tolower((unsigned char)c))!=NULL);
+    }   // returns true if pixelType includes c (case-insensitive)
 
     operator bool(){         // override boolean operator to return true/false if creation succeeded/failed
       return(channel>=0);
@@ -276,15 +295,16 @@ class Dot {
     };
 
   private:
-    uint32_t dataMask;
-    uint32_t clockMask;
-    volatile uint32_t *dataSetReg;
-    volatile uint32_t *dataClearReg;
-    volatile uint32_t *clockSetReg;
-    volatile uint32_t *clockClearReg;
+    uint32_t dataMask=0;
+    uint32_t clockMask=0;
+    volatile uint32_t *dataSetReg=NULL;
+    volatile uint32_t *dataClearReg=NULL;
+    volatile uint32_t *clockSetReg=NULL;
+    volatile uint32_t *clockClearReg=NULL;
     void transmit(const Color *c, size_t nPixels, boolean multiColor);                      // transmits Colors to the LED strand; setting multiColor to false repeats Color in c[0] for all nPixels
 
   public:
+    HS_NEW_DELETE
     Dot(uint8_t dataPin, uint8_t clockPin);                                                 // creates addressable two-wire LED connected to dataPin and clockPin (such as the DotStar SK9822 or APA102)
     void set(const Color *c, size_t nPixels){transmit(c,nPixels,true);}                     // sets colors of nPixels based on array of Colors c
     void set(Color c, size_t nPixels=1){transmit(&c,nPixels,false);}                        // sets color of nPixels to be equal to specific Color c
@@ -369,13 +389,15 @@ class WS2801_LED {
     spi_bus_config_t buscfg = {};
     spi_device_interface_config_t devcfg = {};
     spi_transaction_t trans = {};
-    spi_device_handle_t spi;
+    spi_device_handle_t spi = NULL;
     gpio_config_t gpioReset = {};
 
     void transmit(const Color *c, size_t nPixels);                                          // transmits Colors to the LED strand
 
   public:
+    HS_NEW_DELETE
     WS2801_LED(uint8_t dataPin, uint8_t clockPin, spi_host_device_t = SPI1_HOST);           // creates addressable two-wire LED connected to dataPin and clockPin usig the WS2801 protocol
+    ~WS2801_LED();
     void setTiming(uint32_t freq);                                                          // change SPI clock frequency from 2MHz default to freq for this LED
     static Color *getMem(size_t nColors);                                                   // allocate space for storing nColors of Color using only DMA-capable memory
     void set(const Color *c, size_t nPixels){transmit(c,nPixels);}                          // sets colors of nPixels based on array of Colors c

@@ -87,17 +87,36 @@ void Blinker::start(int period, float dutyCycle, int nBlinks, int delayTime, boo
 
   if(!led)
     return;
+
+  stop();
+
+  if(period<0)
+    period=0;
+  if(dutyCycle<0)
+    dutyCycle=0;
+  else if(dutyCycle>1)
+    dutyCycle=1;
+  if(nBlinks<0)
+    nBlinks=0;
+  if(delayTime<0)
+    delayTime=0;
     
   onTime=dutyCycle*period;
   offTime=period-onTime;
   this->delayTime=delayTime;
   this->nBlinks=nBlinks;
 
-  stop();
+  BaseType_t result;
   if(!invert)
-    xTaskCreate( blinkTask, "BlinkTask", 1024, (void *)this, 2, &blinkHandle );
+    result=xTaskCreate( blinkTask, "BlinkTask", 2048, (void *)this, 2, &blinkHandle );
   else
-    xTaskCreate( blinkTaskInverted, "BlinkTask", 1024, (void *)this, 2, &blinkHandle );
+    result=xTaskCreate( blinkTaskInverted, "BlinkTask", 2048, (void *)this, 2, &blinkHandle );
+
+  if(result!=pdPASS){
+    ESP_LOGE(BLINKER_TAG,"Can't create BlinkTask");
+    blinkHandle=NULL;
+    return;
+  }
 
   pauseTime=millis();
   isPaused=false;

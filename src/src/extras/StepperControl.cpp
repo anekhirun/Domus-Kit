@@ -39,6 +39,24 @@ StepperControl::StepperControl(uint32_t priority, uint32_t cpu){
 
 //////////////////////////
 
+StepperControl::~StepperControl(){
+
+  if(motorTaskHandle!=NULL){
+    vTaskDelete(motorTaskHandle);
+    motorTaskHandle=NULL;
+  }
+  if(upLinkQueue!=NULL){
+    vQueueDelete(upLinkQueue);
+    upLinkQueue=NULL;
+  }
+  if(downLinkQueue!=NULL){
+    vQueueDelete(downLinkQueue);
+    downLinkQueue=NULL;
+  }
+}
+
+//////////////////////////
+
 StepperControl *StepperControl::setAccel(float accelSize, float accelSteps){
   if(accelSize<0.0){
     ESP_LOGE(STEPPER_TAG,"accelSize cannot be less than 0.0");
@@ -110,9 +128,17 @@ void StepperControl::setPosition(int pos){
 //////////////////////////
 
 void StepperControl::waitForAck(){
-  downLinkData.ack=false;
-  while(downLinkData.ack==false)
-    xQueueReceive(downLinkQueue,&downLinkData,0);  
+  downLink_t ackData;
+  while(true){
+    if(xQueueReceive(downLinkQueue,&ackData,pdMS_TO_TICKS(1))==pdTRUE){
+      downLinkData=ackData;
+      if(ackData.ack){
+        ackData.ack=false;
+        xQueueOverwrite(downLinkQueue,&ackData);
+        break;
+      }
+    }
+  }
 };
 
 //////////////////////////

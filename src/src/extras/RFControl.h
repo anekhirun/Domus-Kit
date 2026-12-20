@@ -44,6 +44,14 @@
 
 #include <vector>
 
+#if __has_include("../../PSRAM.h")
+#include "../../PSRAM.h"
+#endif
+
+#ifndef HS_NEW_DELETE
+#define HS_NEW_DELETE void *operator new(size_t size){return(malloc(size));} void operator delete(void *p){free(p);}
+#endif
+
 [[maybe_unused]] static const char* RFControl_TAG = "RFControl";
 
 using std::vector;
@@ -57,11 +65,13 @@ class RFControl {
     uint8_t pin;
     int channel=-1;
     rmt_channel_handle_t tx_chan = NULL;
-    rmt_encoder_handle_t encoder;
+    rmt_encoder_handle_t encoder = NULL;
     rmt_transmit_config_t tx_config;
 
   public:    
+    HS_NEW_DELETE
     RFControl(uint8_t pin, boolean refClock=true);                                    // public constructor to create transmitter on pin, using 1-MHz Ref Tick clock or 80-MHz APB clock
+    ~RFControl();
     
     void start(uint32_t *data, size_t nData, uint8_t nCycles=1, uint8_t tickTime=1);  // starts transmission of pulses from specified data pointer, repeated for numCycles, where each tick in pulse is tickTime microseconds long
     void start(uint8_t nCycles=1, uint8_t tickTime=1);                                // starts transmission of pulses from internal data structure, repeated for numCycles, where each tick in pulse is tickTime microseconds long    
@@ -79,5 +89,5 @@ class RFControl {
 
 // Helper macro for creating your own storage of uint32_t data array elements - used with first variation of start() above
 
-#define RF_PULSE(highTicks,lowTicks) (1 << 15 | uint32_t(highTicks) | uint32_t(lowTicks) << 16)
+#define RF_PULSE(highTicks,lowTicks) (uint32_t(1) << 15 | uint32_t(highTicks) | uint32_t(lowTicks) << 16)
    
