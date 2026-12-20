@@ -32,7 +32,7 @@
 
 #include "PSRAM.h"
 
-[[maybe_unused]] static const char* WATCHDOG_TAG = "HomeSpan Watchdog";
+[[maybe_unused]] static const char* WATCHDOG_TAG = "DomusKit Watchdog";
 
 namespace Utils {
 

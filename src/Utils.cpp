@@ -26,7 +26,7 @@
  ********************************************************************************/
  
 #include "Utils.h"
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //
@@ -46,7 +46,7 @@ char *Utils::readSerial(char *c, int max){
   if(c==NULL || max<=0)
     return(c);
 
-  if(homeSpan.getSerialInputDisable()){
+  if(domusKit.getSerialInputDisable()){
     c[0]='\0';
     return(c);
   }
@@ -57,7 +57,7 @@ char *Utils::readSerial(char *c, int max){
   while(1){
 
     while(!Serial.available())            // wait until there is a new character
-      homeSpan.resetWatchdog();
+      domusKit.resetWatchdog();
     
     buf=Serial.read();
     
@@ -374,7 +374,7 @@ int PushButton::type(){
 
 void PushButton::wait(){  
   while(triggerType(pin))
-    homeSpan.resetWatchdog();
+    domusKit.resetWatchdog();
 }
 
 //////////////////////////////////////

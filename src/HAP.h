@@ -30,7 +30,7 @@
 #include <sstream>
 #include <WiFi.h>
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 #include "HAPConstants.h"
 #include "SRP.h"
 

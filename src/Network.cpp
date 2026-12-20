@@ -30,7 +30,7 @@
 #include <DNSServer.h>
 
 #include "Network_HS.h"
-#include "HomeSpan.h"
+#include "DomusKit.h"
 #include "Utils.h"
 
 using namespace Utils;
@@ -40,7 +40,7 @@ using namespace Utils;
 void Network_HS::scan(){
 
   WiFi.scanDelete();
-  homeSpan.setStatus(HS_WIFI_SCANNING);
+  domusKit.setStatus(HS_WIFI_SCANNING);
   int n=WiFi.scanNetworks();
 
   if(ssidList){
@@ -127,7 +127,7 @@ void Network_HS::apConfigure(){
   for(int i=0;i<numSSID;i++)
     LOG0("  %d) %s\n",i+1,ssidList[i]);
 
-  homeSpan.setStatus(HS_AP_STARTED);  
+  domusKit.setStatus(HS_AP_STARTED);
 
   NetworkServer apServer(80);
   client=0;
@@ -148,11 +148,11 @@ void Network_HS::apConfigure(){
 
   while(1){                                  // loop until we get timed out (which will be accelerated if save/cancel selected)
 
-    if(homeSpan.controlButton && homeSpan.controlButton->triggered(9999,3000)){
+    if(domusKit.controlButton && domusKit.controlButton->triggered(9999,3000)){
       LOG0("\n*** Access Point Terminated.  Restarting...\n\n");
-      homeSpan.setStatus(HS_AP_TERMINATED);
-      homeSpan.controlButton->wait();
-      homeSpan.reboot();
+      domusKit.setStatus(HS_AP_TERMINATED);
+      domusKit.controlButton->wait();
+      domusKit.reboot();
     }
 
     if(millis()>alarmTimeOut){
@@ -167,8 +167,8 @@ void Network_HS::apConfigure(){
         else 
           LOG0("\n*** Access Point: Configuration Cancelled.");
         LOG0("  Restarting...\n\n");
-        homeSpan.setStatus(HS_AP_TERMINATED);
-        homeSpan.reboot();
+        domusKit.setStatus(HS_AP_TERMINATED);
+        domusKit.reboot();
       }
     }
 
@@ -253,7 +253,7 @@ void Network_HS::apConfigure(){
 
     } // process Client
 
-    homeSpan.resetWatchdog();
+    domusKit.resetWatchdog();
   } // while 1
 
 }
@@ -267,7 +267,7 @@ void Network_HS::processRequest(char *body, char *formData){
   String messageHead= "<html>"
                         "<head>"
                           "<meta charset=\"utf-8\">"
-                          "<title>HomeSpan Setup</title>"
+                          "<title>DomusKit Setup</title>"
                           "<style>"
                             "p{font-size:300%; margin:1em}"
                             "label{font-size:300%; margin:1em}"
@@ -276,7 +276,7 @@ void Network_HS::processRequest(char *body, char *formData){
                             "body{background-color:lightyellow}"
                           "</style>";
   
-  String messageBody= "<body><center><p><b>HomeSpan Setup</b></p></center>";
+  String messageBody= "<body><center><p><b>DomusKit Setup</b></p></center>";
 
   if(!strncmp(body,"POST /configure ",16) &&                              // POST CONFIGURE
      strstr(body,"Content-Type: application/x-www-form-urlencoded")){     // check that content is from a form
@@ -289,12 +289,12 @@ void Network_HS::processRequest(char *body, char *formData){
     getFormValue(formData,"network",wifiData.ssid,MAX_SSID);
     getFormValue(formData,"pwd",wifiData.pwd,MAX_PWD);
 
-    homeSpan.setStatus(HS_WIFI_CONNECTING);
+    domusKit.setStatus(HS_WIFI_CONNECTING);
 
-    messageHead+= "<meta http-equiv = \"refresh\" content = \"" + String(homeSpan.wifiTimeCounter/1000) + "; url = /wifi-status\" />";
+    messageHead+= "<meta http-equiv = \"refresh\" content = \"" + String(domusKit.wifiTimeCounter/1000) + "; url = /wifi-status\" />";
 
     messageBody+= "<p>Initiating WiFi connection to:</p><p><b>" + escapeHTML(wifiData.ssid) + "</b></p>"
-                  "<p>(waiting " + String((homeSpan.wifiTimeCounter++)/1000) + " seconds to check for response)</p>";
+                  "<p>(waiting " + String((domusKit.wifiTimeCounter++)/1000) + " seconds to check for response)</p>";
                   
     WiFi.begin(wifiData.ssid,wifiData.pwd);              
   
@@ -319,7 +319,7 @@ void Network_HS::processRequest(char *body, char *formData){
     }
 
     if(codeOK){
-      messageBody+= "<p><b>Settings saved!</b></p><p>Restarting HomeSpan.</p><p>Closing window...</p>";
+      messageBody+= "<p><b>Settings saved!</b></p><p>Restarting DomusKit.</p><p>Closing window...</p>";
       alarmTimeOut=millis()+2000;
       apStatus=1;
       
@@ -331,7 +331,7 @@ void Network_HS::processRequest(char *body, char *formData){
   } else
 
   if(!strncmp(body,"GET /cancel ",12)){                                   // GET CANCEL
-    messageBody+= "<p><b>Configuration Canceled!</b></p><p>Restarting HomeSpan.</p><p>Closing window...</p>";
+    messageBody+= "<p><b>Configuration Canceled!</b></p><p>Restarting DomusKit.</p><p>Closing window...</p>";
     alarmTimeOut=millis()+2000;
     apStatus=-1;
     
@@ -342,16 +342,16 @@ void Network_HS::processRequest(char *body, char *formData){
     LOG1("In Get WiFi Status...\n");
 
     if(WiFi.status()!=WL_CONNECTED){
-      messageHead+= "<meta http-equiv = \"refresh\" content = \"" + String(homeSpan.wifiTimeCounter/1000) + "; url = /wifi-status\" />";
+      messageHead+= "<meta http-equiv = \"refresh\" content = \"" + String(domusKit.wifiTimeCounter/1000) + "; url = /wifi-status\" />";
       messageBody+= "<p>Re-initiating connection to:</p><p><b>" + escapeHTML(wifiData.ssid) + "</b></p>";
-      messageBody+= "<p>(waiting " + String((homeSpan.wifiTimeCounter++)/1000) + " seconds to check for response)</p>";
+      messageBody+= "<p>(waiting " + String((domusKit.wifiTimeCounter++)/1000) + " seconds to check for response)</p>";
       messageBody+= "<p>Access Point termination in " + String((alarmTimeOut-millis())/1000) + " seconds.</p>";
       messageBody+= "<center><button onclick=\"document.location='/hotspot-detect.html'\">Cancel</button></center>";
       WiFi.begin(wifiData.ssid,wifiData.pwd);
       
     } else {
 
-      homeSpan.setStatus(HS_AP_CONNECTED);
+      domusKit.setStatus(HS_AP_CONNECTED);
           
       messageBody+= "<p>SUCCESS! Connected to:</p><p><b>" + escapeHTML(wifiData.ssid) + "</b></p>";
       messageBody+= "<p>You may enter new 8-digit Setup Code below, or leave blank to retain existing code.</p>";
@@ -367,13 +367,13 @@ void Network_HS::processRequest(char *body, char *formData){
   
   } else                                                                
 
-  if(!strncmp(body,"GET /homespan-landing ",22)){
+  if(!strncmp(body,"GET /domuskit-landing ",22)){
     LOG1("In Landing Page...\n");
 
-    homeSpan.setStatus(HS_AP_CONNECTED);
-    homeSpan.wifiTimeCounter.reset();
+    domusKit.setStatus(HS_AP_CONNECTED);
+    domusKit.wifiTimeCounter.reset();
 
-    messageBody+= "<p>Welcome to HomeSpan! This page allows you to configure the above HomeSpan device to connect to your WiFi network.</p>"
+    messageBody+= "<p>Welcome to DomusKit! This page allows you to configure the above DomusKit device to connect to your WiFi network.</p>"
                   "<p>The LED on this device should be <em>double-blinking</em> during this configuration.</p>"
                   "<form action=\"/configure\" method=\"post\">"
                     "<label for=\"ssid\">WiFi Network:</label>"
@@ -393,7 +393,7 @@ void Network_HS::processRequest(char *body, char *formData){
   } else 
   
   if(!strstr(body,"wispr")){
-    responseHead="HTTP/1.1 302 Found\r\nLocation: /homespan-landing\r\n\r\n";    
+    responseHead="HTTP/1.1 302 Found\r\nLocation: /domuskit-landing\r\n\r\n";
   }
 
   messageHead+= "</head>";            // close out head tag

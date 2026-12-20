@@ -39,35 +39,35 @@ void HAPClient::init(){
 
   size_t len=0;                                 // required to read blobs from NVS
 
-  if(strlen(homeSpan.spanOTA.otaPwd)==0){                                 // OTA password has not been specified in sketch
-    if(nvs_get_str(homeSpan.otaNVS,"OTADATA",NULL,&len)==ESP_OK && len>0 && len<=sizeof(homeSpan.spanOTA.otaPwd)){
-      size_t cap=sizeof(homeSpan.spanOTA.otaPwd);
-      if(nvs_get_str(homeSpan.otaNVS,"OTADATA",homeSpan.spanOTA.otaPwd,&cap)!=ESP_OK)
-        homeSpan.spanOTA.setPassword(DEFAULT_OTA_PASSWORD);
+  if(strlen(domusKit.spanOTA.otaPwd)==0){                                 // OTA password has not been specified in sketch
+    if(nvs_get_str(domusKit.otaNVS,"OTADATA",NULL,&len)==ESP_OK && len>0 && len<=sizeof(domusKit.spanOTA.otaPwd)){
+      size_t cap=sizeof(domusKit.spanOTA.otaPwd);
+      if(nvs_get_str(domusKit.otaNVS,"OTADATA",domusKit.spanOTA.otaPwd,&cap)!=ESP_OK)
+        domusKit.spanOTA.setPassword(DEFAULT_OTA_PASSWORD);
     } else {                                                              // otherwise...
-      homeSpan.spanOTA.setPassword(DEFAULT_OTA_PASSWORD);                 // ...use default password
+      domusKit.spanOTA.setPassword(DEFAULT_OTA_PASSWORD);                 // ...use default password
     }
   }
   
-  if(!strlen(homeSpan.qrID)){                                             // if Setup ID has not been specified in sketch
-    if(nvs_get_str(homeSpan.hapNVS,"SETUPID",NULL,&len)==ESP_OK && len==sizeof(homeSpan.qrID)){  // check for saved value
-      size_t cap=sizeof(homeSpan.qrID);
-      if(nvs_get_str(homeSpan.hapNVS,"SETUPID",homeSpan.qrID,&cap)!=ESP_OK)
-        sprintf(homeSpan.qrID,"%s",DEFAULT_QR_ID);
+  if(!strlen(domusKit.qrID)){                                             // if Setup ID has not been specified in sketch
+    if(nvs_get_str(domusKit.hapNVS,"SETUPID",NULL,&len)==ESP_OK && len==sizeof(domusKit.qrID)){  // check for saved value
+      size_t cap=sizeof(domusKit.qrID);
+      if(nvs_get_str(domusKit.hapNVS,"SETUPID",domusKit.qrID,&cap)!=ESP_OK)
+        sprintf(domusKit.qrID,"%s",DEFAULT_QR_ID);
     } else {
-      sprintf(homeSpan.qrID,"%s",DEFAULT_QR_ID);                          // use default
+      sprintf(domusKit.qrID,"%s",DEFAULT_QR_ID);                          // use default
    }
   }
 
-  if(nvs_get_blob(homeSpan.srpNVS,"VERIFYDATA",NULL,&len)!=ESP_OK || len!=sizeof(Verification))  // if Pair-Setup verification code data not found in NVS
-    homeSpan.setPairingCode(DEFAULT_SETUP_CODE,false);                    // create and save verification from default Pairing Setup Code 
+  if(nvs_get_blob(domusKit.srpNVS,"VERIFYDATA",NULL,&len)!=ESP_OK || len!=sizeof(Verification))  // if Pair-Setup verification code data not found in NVS
+    domusKit.setPairingCode(DEFAULT_SETUP_CODE,false);                    // create and save verification from default Pairing Setup Code
   
   boolean newAccessory=false;
-  if(nvs_get_blob(homeSpan.hapNVS,"ACCESSORY",NULL,&len)!=ESP_OK || len!=sizeof(accessory)){
+  if(nvs_get_blob(domusKit.hapNVS,"ACCESSORY",NULL,&len)!=ESP_OK || len!=sizeof(accessory)){
     newAccessory=true;
   } else {
     len=sizeof(accessory);
-    if(nvs_get_blob(homeSpan.hapNVS,"ACCESSORY",&accessory,&len)!=ESP_OK)
+    if(nvs_get_blob(domusKit.hapNVS,"ACCESSORY",&accessory,&len)!=ESP_OK)
       newAccessory=true;
   }
 
@@ -83,13 +83,13 @@ void HAPClient::init(){
     memcpy(accessory.ID,cBuf,17);                                        // copy into Accessory ID for permanent storage
     crypto_sign_keypair(accessory.LTPK,accessory.LTSK);                  // generate new random set of keys using libsodium public-key signature
     
-    nvs_set_blob(homeSpan.hapNVS,"ACCESSORY",&accessory,sizeof(accessory));       // update data
-    nvs_commit(homeSpan.hapNVS);                                                  // commit to NVS
+    nvs_set_blob(domusKit.hapNVS,"ACCESSORY",&accessory,sizeof(accessory));       // update data
+    nvs_commit(domusKit.hapNVS);                                                  // commit to NVS
   }
 
-  if(nvs_get_blob(homeSpan.hapNVS,"CONTROLLERS",NULL,&len)==ESP_OK && len>0 && (len % sizeof(Controller))==0 && (len/sizeof(Controller))<=MAX_CONTROLLERS){  // if found long-term Controller Pairings data from NVS
+  if(nvs_get_blob(domusKit.hapNVS,"CONTROLLERS",NULL,&len)==ESP_OK && len>0 && (len % sizeof(Controller))==0 && (len/sizeof(Controller))<=MAX_CONTROLLERS){  // if found long-term Controller Pairings data from NVS
     TempBuffer<Controller> tBuf(len/sizeof(Controller));
-    if(nvs_get_blob(homeSpan.hapNVS,"CONTROLLERS",tBuf.get(),&len)==ESP_OK){  // retrieve data
+    if(nvs_get_blob(domusKit.hapNVS,"CONTROLLERS",tBuf.get(),&len)==ESP_OK){  // retrieve data
       for(int i=0;i<tBuf.size();i++){
         if(tBuf[i].allocated)
           controllerList.push_back(tBuf[i]);
@@ -99,24 +99,24 @@ void HAPClient::init(){
   
   printControllers();                                                         
 
-  if(nvs_get_blob(homeSpan.hapNVS,"HAPHASH",NULL,&len)==ESP_OK && len==sizeof(homeSpan.hapConfig)){  // if found HAP HASH structure
-    len=sizeof(homeSpan.hapConfig);
-    if(nvs_get_blob(homeSpan.hapNVS,"HAPHASH",&homeSpan.hapConfig,&len)!=ESP_OK){
+  if(nvs_get_blob(domusKit.hapNVS,"HAPHASH",NULL,&len)==ESP_OK && len==sizeof(domusKit.hapConfig)){  // if found HAP HASH structure
+    len=sizeof(domusKit.hapConfig);
+    if(nvs_get_blob(domusKit.hapNVS,"HAPHASH",&domusKit.hapConfig,&len)!=ESP_OK){
       LOG0("Resetting Database Hash...\n");
-      nvs_set_blob(homeSpan.hapNVS,"HAPHASH",&homeSpan.hapConfig,sizeof(homeSpan.hapConfig));     // save data (will default to all zero values, which will then be updated below)
-      nvs_commit(homeSpan.hapNVS);                                                                // commit to NVS
+      nvs_set_blob(domusKit.hapNVS,"HAPHASH",&domusKit.hapConfig,sizeof(domusKit.hapConfig));     // save data (will default to all zero values, which will then be updated below)
+      nvs_commit(domusKit.hapNVS);                                                                // commit to NVS
     }
   } else {
     LOG0("Resetting Database Hash...\n");
-    nvs_set_blob(homeSpan.hapNVS,"HAPHASH",&homeSpan.hapConfig,sizeof(homeSpan.hapConfig));     // save data (will default to all zero values, which will then be updated below)
-    nvs_commit(homeSpan.hapNVS);                                                                // commit to NVS
+    nvs_set_blob(domusKit.hapNVS,"HAPHASH",&domusKit.hapConfig,sizeof(domusKit.hapConfig));     // save data (will default to all zero values, which will then be updated below)
+    nvs_commit(domusKit.hapNVS);                                                                // commit to NVS
   }
 
-  if(homeSpan.updateDatabase(false)){       // create Configuration Number and Loop vector
-    LOG0("\nAccessory configuration has changed.  Updating configuration number to %d\n",homeSpan.hapConfig.configNumber);
+  if(domusKit.updateDatabase(false)){       // create Configuration Number and Loop vector
+    LOG0("\nAccessory configuration has changed.  Updating configuration number to %d\n",domusKit.hapConfig.configNumber);
   }
   else{
-    LOG0("\nAccessory configuration number: %d\n",homeSpan.hapConfig.configNumber);
+    LOG0("\nAccessory configuration number: %d\n",domusKit.hapConfig.configNumber);
   }
 
   LOG0("\n");
@@ -263,10 +263,10 @@ void HAPClient::processRequest(){
     else if(!strncmp(body,"GET /characteristics?",21))                                                                 // GET CHARACTERISTICS
       getCharacteristicsURL(body+21);
 
-    else if(homeSpan.webLog.isEnabled && homeSpan.webLog.checkJSON(body+4))                                            // OPTIONAL (NON-HAP) STATUS JSON REQUEST
+    else if(domusKit.webLog.isEnabled && domusKit.webLog.checkJSON(body+4))                                            // OPTIONAL (NON-HAP) STATUS JSON REQUEST
       getStatusJSON(this,NULL,NULL);
 
-    else if(homeSpan.webLog.isEnabled && (refreshTime=homeSpan.webLog.check(body+4))>=0)                               // OPTIONAL (NON-HAP) STATUS REQUEST
+    else if(domusKit.webLog.isEnabled && (refreshTime=domusKit.webLog.check(body+4))>=0)                               // OPTIONAL (NON-HAP) STATUS REQUEST
       getStatusURL(this,NULL,NULL,refreshTime);
 
     else {
@@ -359,7 +359,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
   auto resetPairSetup = [&](){ delete srp; srp=NULL; pairStatus=pairState_M1; };
 
   iosTLV.unpack(content,len);
-  if(homeSpan.getLogLevel()>1)
+  if(domusKit.getLogLevel()>1)
     iosTLV.print();
   LOG2("------------ END TLVS! ------------\n");
 
@@ -376,7 +376,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
 
   int tlvState=itState->getVal();
 
-  if(nAdminControllers() && !homeSpan.getAdditionalPairing()){  // error: Device already paired (i.e. there is at least one admin Controller) and no additional Pair-Setup window open
+  if(nAdminControllers() && !domusKit.getAdditionalPairing()){  // error: Device already paired (i.e. there is at least one admin Controller) and no additional Pair-Setup window open
     LOG0("\n*** ERROR: Device already paired!\n\n");
     responseTLV.add(kTLVType_State,tlvState+1);             // set response STATE to requested state+1 (which should match the state that was expected by the controller)
     responseTLV.add(kTLVType_Error,tagError_Unavailable);   // set Error=Unavailable
@@ -420,7 +420,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
         
       TempBuffer<Verification> verifyData;                                          // retrieve verification data (should already be stored in NVS)
       size_t len=verifyData.len();
-      if(nvs_get_blob(homeSpan.srpNVS,"VERIFYDATA",verifyData,&len)!=ESP_OK || len!=verifyData.len()){
+      if(nvs_get_blob(domusKit.srpNVS,"VERIFYDATA",verifyData,&len)!=ESP_OK || len!=verifyData.len()){
         LOG0("\n*** ERROR: Invalid or missing Pair-Setup verification data\n\n");
         responseTLV.add(kTLVType_Error,tagError_Unknown);
         tlvRespond(responseTLV);
@@ -536,7 +536,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
       }
 
       subTLV.unpack(decrypted,decrypted.len());                         // unpack TLV      
-      if(homeSpan.getLogLevel()>1)
+      if(domusKit.getLogLevel()>1)
         subTLV.print();                                                 // print decrypted TLV data
       
       LOG2("---------- END SUB-TLVS! ----------\n");
@@ -601,7 +601,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
 
       LOG2("------- ENCRYPTING SUB-TLVS -------\n");
 
-      if(homeSpan.getLogLevel()>1)
+      if(domusKit.getLogLevel()>1)
         subTLV.print();
 
       TempBuffer<uint8_t> subPack(subTLV.pack_size());                                           // create sub-TLV by packing Identifier, PublicKey and Signature TLV records together
@@ -619,16 +619,16 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
 
       resetPairSetup();                                     // delete SRP and reset Pair-Setup state
 
-      if(homeSpan.additionalPairing && homeSpan.additionalPairingAutoClose)
-        homeSpan.additionalPairing=false;                   // close optional additional Pair-Setup window
-      homeSpan.updatePairingMDNS();                         // broadcast updated pairing status
+      if(domusKit.additionalPairing && domusKit.additionalPairingAutoClose)
+        domusKit.additionalPairing=false;                   // close optional additional Pair-Setup window
+      domusKit.updatePairingMDNS();                         // broadcast updated pairing status
       
       LOG1("\n*** ACCESSORY PAIRED! ***\n");
 
-      homeSpan.setStatus(HS_PAIRED);
+      domusKit.setStatus(HS_PAIRED);
             
-      if(homeSpan.pairCallback)                             // if set, invoke user-defined Pairing Callback to indicate device has been paired
-        homeSpan.pairCallback(true);
+      if(domusKit.pairCallback)                             // if set, invoke user-defined Pairing Callback to indicate device has been paired
+        domusKit.pairCallback(true);
       
       return(1);        
     }       
@@ -649,7 +649,7 @@ int HAPClient::postPairVerifyURL(uint8_t *content, size_t len){
   HAPTLV subTLV;
 
   iosTLV.unpack(content,len);
-  if(homeSpan.getLogLevel()>1)
+  if(domusKit.getLogLevel()>1)
     iosTLV.print();
   LOG2("------------ END TLVS! ------------\n");
 
@@ -704,7 +704,7 @@ int HAPClient::postPairVerifyURL(uint8_t *content, size_t len){
 
       LOG2("------- ENCRYPTING SUB-TLVS -------\n");
 
-      if(homeSpan.getLogLevel()>1)
+      if(domusKit.getLogLevel()>1)
         subTLV.print();
 
       TempBuffer<uint8_t> subPack(subTLV.pack_size());                                                    // create sub-TLV by packing Identifier and Signature TLV records together
@@ -759,7 +759,7 @@ int HAPClient::postPairVerifyURL(uint8_t *content, size_t len){
       }
 
       subTLV.unpack(decrypted,decrypted.len());                     // unpack TLV     
-      if(homeSpan.getLogLevel()>1)
+      if(domusKit.getLogLevel()>1)
         subTLV.print();                                             // print decrypted TLV data
       
       LOG2("---------- END SUB-TLVS! ----------\n");
@@ -833,7 +833,7 @@ int HAPClient::postPairingsURL(uint8_t *content, size_t len){
   HAPTLV responseTLV;
 
   iosTLV.unpack(content,len);
-  if(homeSpan.getLogLevel()>1)
+  if(domusKit.getLogLevel()>1)
     iosTLV.print();
   LOG2("------------ END TLVS! ------------\n");
 
@@ -973,7 +973,7 @@ int HAPClient::getAccessoriesURL(){
 
   LOG1("In Get Accessories #%d (%s)...\n",clientNumber,client.remoteIP().toString().c_str());
 
-  homeSpan.printfAttributes();
+  domusKit.printfAttributes();
   size_t nBytes=hapOut.getSize();
   hapOut.flush();
 
@@ -981,7 +981,7 @@ int HAPClient::getAccessoriesURL(){
 
   hapOut.setLogLevel(2).setHapClient(this);    
   hapOut << "HTTP/1.1 200 OK\r\nContent-Type: application/hap+json\r\nContent-Length: " << nBytes << "\r\n\r\n";
-  homeSpan.printfAttributes();
+  domusKit.printfAttributes();
   hapOut.flush();
 
   LOG2("\n-------- SENT ENCRYPTED! --------\n");
@@ -1001,8 +1001,8 @@ int HAPClient::getCharacteristicsURL(char *urlBuf){
 
   LOG1("In Get Characteristics #%d (%s)...\n",clientNumber,client.remoteIP().toString().c_str());
 
-  if(homeSpan.getCharacteristicsCallback)
-    homeSpan.getCharacteristicsCallback(urlBuf);
+  if(domusKit.getCharacteristicsCallback)
+    domusKit.getCharacteristicsCallback(urlBuf);
 
   int len=strlen(urlBuf);           // determine number of IDs specified by counting commas in URL
   int numIDs=1;
@@ -1055,13 +1055,13 @@ int HAPClient::getCharacteristicsURL(char *urlBuf){
 
   LOG2("\n>>>>>>>>>> %s >>>>>>>>>>\n",client.remoteIP().toString().c_str());
 
-  boolean statusFlag=homeSpan.printfAttributes(ids,numIDs,flags);     // get statusFlag returned to use below
+  boolean statusFlag=domusKit.printfAttributes(ids,numIDs,flags);     // get statusFlag returned to use below
   size_t nBytes=hapOut.getSize();
   hapOut.flush();
 
   hapOut.setLogLevel(2).setHapClient(this);
   hapOut << "HTTP/1.1 " << (!statusFlag?"200 OK":"207 Multi-Status") << "\r\nContent-Type: application/hap+json\r\nContent-Length: " << nBytes << "\r\n\r\n";
-  homeSpan.printfAttributes(ids,numIDs,flags);
+  domusKit.printfAttributes(ids,numIDs,flags);
   hapOut.flush();
 
   LOG2("\n-------- SENT ENCRYPTED! --------\n");
@@ -1082,7 +1082,7 @@ int HAPClient::putCharacteristicsURL(char *json){
 
   SpanBufVec pVec;
    
-  if(!homeSpan.updateCharacteristics(json, pVec))         // perform update and check for success
+  if(!domusKit.updateCharacteristics(json, pVec))         // perform update and check for success
     return(0);                                            // return if failed to update (error message will have been printed in update)
 
   boolean multiCast=false;
@@ -1100,13 +1100,13 @@ int HAPClient::putCharacteristicsURL(char *json){
         
   } else {                                                // multicast response is required
 
-    homeSpan.printfAttributes(pVec);
+    domusKit.printfAttributes(pVec);
     size_t nBytes=hapOut.getSize();
     hapOut.flush();
   
     hapOut.setLogLevel(2).setHapClient(this);
     hapOut << "HTTP/1.1 207 Multi-Status\r\nContent-Type: application/hap+json\r\nContent-Length: " << nBytes << "\r\n\r\n";
-    homeSpan.printfAttributes(pVec);
+    domusKit.printfAttributes(pVec);
     hapOut.flush(); 
   }
 
@@ -1146,7 +1146,7 @@ int HAPClient::putPrepareURL(char *json){
   StatusCode status=StatusCode::OK;
 
   if(ttl>0 && pid>0){                           // found required elements
-    homeSpan.TimedWrites[pid]=ttl+millis();     // store this pid/alarmTime combination 
+    domusKit.TimedWrites[pid]=ttl+millis();     // store this pid/alarmTime combination
   } else {                                      // problems parsing request
     status=StatusCode::InvalidValue;
   }
@@ -1171,11 +1171,11 @@ int HAPClient::putPrepareURL(char *json){
 
 void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *, void *), void *user_data, int refreshTime){
 
-  std::shared_lock readLock(homeSpan.webLog.mux);        // wait for mux to be unlocked, or already locked non-exclusively, and then lock *non-exclusively* to prevent writing in vLog
+  std::shared_lock readLock(domusKit.webLog.mux);        // wait for mux to be unlocked, or already locked non-exclusively, and then lock *non-exclusively* to prevent writing in vLog
 
   char clocktime[33];
 
-  if(homeSpan.webLog.timeInit){
+  if(domusKit.webLog.timeInit){
     struct tm timeinfo;
     getLocalTime(&timeinfo,10);
     strftime(clocktime,sizeof(clocktime),"%c",&timeinfo);
@@ -1204,51 +1204,51 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
     hapOut << "\r\n";
   }
     
-  hapOut << "<html><head><meta charset=\"utf-8\"><title>" << Utils::escapeHTML(homeSpan.displayName).c_str() << "</title>\n";
+  hapOut << "<html><head><meta charset=\"utf-8\"><title>" << Utils::escapeHTML(domusKit.displayName).c_str() << "</title>\n";
 
-  if(homeSpan.webLog.faviconURL)
-    hapOut << "<link rel=\"icon\" href=\"" << homeSpan.webLog.faviconURL << "\" type=\"image/png\" />\n";
+  if(domusKit.webLog.faviconURL)
+    hapOut << "<link rel=\"icon\" href=\"" << domusKit.webLog.faviconURL << "\" type=\"image/png\" />\n";
     
-  if(homeSpan.webLog.cssIsURI){
-    if(homeSpan.webLog.css.length()>0)
-      hapOut << "<link rel=\"stylesheet\" href=\"" << Utils::escapeHTML(homeSpan.webLog.css.c_str()).c_str() << "\" type=\"text/css\" />\n";
+  if(domusKit.webLog.cssIsURI){
+    if(domusKit.webLog.css.length()>0)
+      hapOut << "<link rel=\"stylesheet\" href=\"" << Utils::escapeHTML(domusKit.webLog.css.c_str()).c_str() << "\" type=\"text/css\" />\n";
     hapOut << "</head>\n";
   } else {
-    hapOut << "<style>body {background-color:lightblue;} th, td {padding-right: 10px; padding-left: 10px; border:1px solid black;}" << homeSpan.webLog.css.c_str() << "</style></head>\n";
+    hapOut << "<style>body {background-color:lightblue;} th, td {padding-right: 10px; padding-left: 10px; border:1px solid black;}" << domusKit.webLog.css.c_str() << "</style></head>\n";
   }
-  hapOut << "<body class=\"body bod1\"><h2>" << Utils::escapeHTML(homeSpan.displayName).c_str() << "</h2>\n";
+  hapOut << "<body class=\"body bod1\"><h2>" << Utils::escapeHTML(domusKit.displayName).c_str() << "</h2>\n";
   
   hapOut << "<table class=\"infoTable tab1\">\n";
   hapOut << "<tr><td>Up Time:</td><td>" << uptime << "</td></tr>\n";
   hapOut << "<tr><td>Current Time:</td><td>" << clocktime << "</td></tr>\n";
-  hapOut << "<tr><td>Boot Time:</td><td>" << Utils::escapeHTML(homeSpan.webLog.bootTime).c_str() << "</td></tr>\n";
+  hapOut << "<tr><td>Boot Time:</td><td>" << Utils::escapeHTML(domusKit.webLog.bootTime).c_str() << "</td></tr>\n";
   hapOut << "<tr><td>Reset Reason:</td><td>" << Utils::resetReason() << " (" << esp_reset_reason() << ")</td></tr>\n";
 
-  if(homeSpan.compileTime)
-    hapOut << "<tr><td>Compile Time:</td><td>" << homeSpan.compileTime << "</td></tr>\n";
+  if(domusKit.compileTime)
+    hapOut << "<tr><td>Compile Time:</td><td>" << domusKit.compileTime << "</td></tr>\n";
 
-  if(!homeSpan.ethernetEnabled){
-    hapOut << "<tr><td>WiFi Disconnects:</td><td>" << homeSpan.connected/2 << "</td></tr>\n";
+  if(!domusKit.ethernetEnabled){
+    hapOut << "<tr><td>WiFi Disconnects:</td><td>" << domusKit.connected/2 << "</td></tr>\n";
     hapOut << "<tr><td>WiFi Signal:</td><td>" << (WiFi.getBand()==1?"2.4 GHz @ ":"5.0 GHz @ ") << (int)WiFi.RSSI() << " dBm</td></tr>\n";
-    if(homeSpan.bssidNames.count(WiFi.BSSIDstr().c_str()))
-      hapOut << "<tr><td>BSSID:</td><td>" << WiFi.BSSIDstr().c_str() << " \"" << Utils::escapeHTML(homeSpan.bssidNames[WiFi.BSSIDstr().c_str()].c_str()).c_str() << "\"" << "</td></tr>\n";
+    if(domusKit.bssidNames.count(WiFi.BSSIDstr().c_str()))
+      hapOut << "<tr><td>BSSID:</td><td>" << WiFi.BSSIDstr().c_str() << " \"" << Utils::escapeHTML(domusKit.bssidNames[WiFi.BSSIDstr().c_str()].c_str()).c_str() << "\"" << "</td></tr>\n";
     else
       hapOut << "<tr><td>BSSID:</td><td>" << WiFi.BSSIDstr().c_str() << "</td></tr>\n";
     hapOut << "<tr><td>WiFi Local IPv4:</td><td>" << WiFi.localIP().toString().c_str() << "</td></tr>\n";
-    hapOut << "<tr><td>WiFi Local IPv6:</td><td>" << homeSpan.getUniqueLocalIPv6(WiFi).toString().c_str() << "</td></tr>\n";
+    hapOut << "<tr><td>WiFi Local IPv6:</td><td>" << domusKit.getUniqueLocalIPv6(WiFi).toString().c_str() << "</td></tr>\n";
     hapOut << "<tr><td>WiFi Gateway:</td><td>" << WiFi.gatewayIP().toString().c_str() << "</td></tr>\n";
   } else {
-    hapOut << "<tr><td>Ethernet Disconnects:</td><td>" << homeSpan.connected/2 << "</td></tr>\n";
+    hapOut << "<tr><td>Ethernet Disconnects:</td><td>" << domusKit.connected/2 << "</td></tr>\n";
     hapOut << "<tr><td>Ethernet Local IPv4:</td><td>" << ETH.localIP().toString().c_str() << "</td></tr>\n";    
-    hapOut << "<tr><td>Ethernet Local IPv6:</td><td>" << homeSpan.getUniqueLocalIPv6(ETH).toString().c_str() << "</td></tr>\n";
+    hapOut << "<tr><td>Ethernet Local IPv6:</td><td>" << domusKit.getUniqueLocalIPv6(ETH).toString().c_str() << "</td></tr>\n";
     hapOut << "<tr><td>Ethernet Gateway:</td><td>" << ETH.gatewayIP().toString().c_str() << "</td></tr>\n";    
   }
   
   hapOut << "<tr><td>ESP32 Board:</td><td>" << ARDUINO_BOARD << "</td></tr>\n";
   hapOut << "<tr><td>Arduino-ESP Version:</td><td>" << ARDUINO_ESP_VERSION << "</td></tr>\n";
   hapOut << "<tr><td>ESP-IDF Version:</td><td>" << ESP_IDF_VERSION_MAJOR << "." << ESP_IDF_VERSION_MINOR << "." << ESP_IDF_VERSION_PATCH << "</td></tr>\n";
-  hapOut << "<tr><td>HomeSpan Version:</td><td>" << HOMESPAN_VERSION << "</td></tr>\n";
-  hapOut << "<tr><td>Sketch Version:</td><td>" << Utils::escapeHTML(homeSpan.getSketchVersion()).c_str() << "</td></tr>\n";
+  hapOut << "<tr><td>DomusKit Version:</td><td>" << DOMUSKIT_VERSION << "</td></tr>\n";
+  hapOut << "<tr><td>Sketch Version:</td><td>" << Utils::escapeHTML(domusKit.getSketchVersion()).c_str() << "</td></tr>\n";
   hapOut << "<tr><td>Sodium Version:</td><td>" << sodium_version_string() << " Lib " << sodium_library_version_major() << "." << sodium_library_version_minor() << "</td></tr>\n"; 
 
   #if MBEDTLS_VERSION_MAJOR < 4
@@ -1259,15 +1259,15 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
     hapOut << "<tr><td>MbedTLS Version:</td><td>" << mbedtls_version_get_string_full() << "</td></tr>\n";
   #endif
 
-  auto [ stat, statTime] = homeSpan.getStatus();
-  hapOut << "<tr><td>HomeKit Status:</td><td>" << homeSpan.statusString(stat) << "</td></tr>\n";
+  auto [ stat, statTime] = domusKit.getStatus();
+  hapOut << "<tr><td>HomeKit Status:</td><td>" << domusKit.statusString(stat) << "</td></tr>\n";
   hapOut << "<tr><td>Status Duration:</td><td>" << statTime << " sec</td></tr>\n";
-  hapOut << "<tr><td>Max Log Entries:</td><td>" << homeSpan.webLog.maxEntries << "</td></tr>\n"; 
+  hapOut << "<tr><td>Max Log Entries:</td><td>" << domusKit.webLog.maxEntries << "</td></tr>\n";
 
-  if(homeSpan.weblogCallback){
+  if(domusKit.weblogCallback){
     String usrString;
     readLock.unlock();
-    homeSpan.weblogCallback(usrString); // Callback to add user-defined html in top table.
+    domusKit.weblogCallback(usrString); // Callback to add user-defined html in top table.
     readLock.lock();
     hapOut << usrString.c_str();    
   }
@@ -1276,7 +1276,7 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
   hapOut << "<p></p>";
 
   hapOut << "<table class=\"clientTable tab2\"><tr><th>Client #</th><th>IP Address</th><th>Controller</th></tr>\n";
-  for(auto it=homeSpan.hapList.begin(); it!=homeSpan.hapList.end(); ++it){
+  for(auto it=domusKit.hapList.begin(); it!=domusKit.hapList.end(); ++it){
     hapOut << "<tr><td>" << (*it).clientNumber << "</td><td>" << (*it).client.remoteIP().toString().c_str() << "</td><td>";
     if((*it).cPair)          
       hapOut << HAPClient::char2String((*it).cPair->getID(),36).c_str() << ((*it).cPair->isAdmin()?"  (admin)":"(regular)");
@@ -1287,27 +1287,27 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
   hapOut << "</table>\n";
   hapOut << "<p></p>";
   
-  if(homeSpan.webLog.maxEntries>0){
+  if(domusKit.webLog.maxEntries>0){
     hapOut << "<table class=\"logTable tab2\"><tr><th>Entry</th><th>Up Time</th><th>Log Time</th><th>Client</th><th>Message</th></tr>\n";
-    int lastIndex=homeSpan.webLog.nEntries-homeSpan.webLog.maxEntries;
+    int lastIndex=domusKit.webLog.nEntries-domusKit.webLog.maxEntries;
     if(lastIndex<0)
       lastIndex=0;
     
-    for(int i=homeSpan.webLog.nEntries-1;i>=lastIndex;i--){
-      int index=i%homeSpan.webLog.maxEntries;
-      seconds=homeSpan.webLog.log[index].upTime/1e6;
+    for(int i=domusKit.webLog.nEntries-1;i>=lastIndex;i--){
+      int index=i%domusKit.webLog.maxEntries;
+      seconds=domusKit.webLog.log[index].upTime/1e6;
       secs=seconds%60;
       mins=(seconds/=60)%60;
       hours=(seconds/=60)%24;
       days=(seconds/=24);   
       sprintf(uptime,"%d:%02d:%02d:%02d",days,hours,mins,secs);
 
-      if(homeSpan.webLog.log[index].clockTime.tm_year>0)
-        strftime(clocktime,sizeof(clocktime),"%c",&homeSpan.webLog.log[index].clockTime);
+      if(domusKit.webLog.log[index].clockTime.tm_year>0)
+        strftime(clocktime,sizeof(clocktime),"%c",&domusKit.webLog.log[index].clockTime);
       else
         sprintf(clocktime,"Unknown");        
       
-      hapOut << "<tr><td>" << i+1 << "</td><td>" << uptime << "</td><td>" << clocktime << "</td><td>" << Utils::escapeHTML(homeSpan.webLog.log[index].clientIP).c_str() << "</td><td>" << Utils::escapeHTML(homeSpan.webLog.log[index].message).c_str() << "</td></tr>\n";
+      hapOut << "<tr><td>" << i+1 << "</td><td>" << uptime << "</td><td>" << clocktime << "</td><td>" << Utils::escapeHTML(domusKit.webLog.log[index].clientIP).c_str() << "</td><td>" << Utils::escapeHTML(domusKit.webLog.log[index].message).c_str() << "</td></tr>\n";
     }
     hapOut << "</table>\n";
   }
@@ -1326,7 +1326,7 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
 
 void HAPClient::getStatusJSON(HAPClient *hapClient, void (*callBack)(const char *, void *), void *user_data){
 
-  std::shared_lock readLock(homeSpan.webLog.mux);
+  std::shared_lock readLock(domusKit.webLog.mux);
 
   uint64_t uptimeSec=esp_timer_get_time()/1000000ULL;
 
@@ -1338,31 +1338,31 @@ void HAPClient::getStatusJSON(HAPClient *hapClient, void (*callBack)(const char 
   if(!callBack)
     hapOut << "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n\r\n";
 
-  auto [ stat, statTime] = homeSpan.getStatus();
+  auto [ stat, statTime] = domusKit.getStatus();
   int adminControllers=HAPClient::nAdminControllers();
   boolean paired=adminControllers>0;
-  boolean additionalPairing=homeSpan.getAdditionalPairing();
-  boolean ethernet=homeSpan.ethernetEnabled;
+  boolean additionalPairing=domusKit.getAdditionalPairing();
+  boolean ethernet=domusKit.ethernetEnabled;
   String ipStr=ethernet?ETH.localIP().toString():WiFi.localIP().toString();
-  String ipv6Str=ethernet?homeSpan.getUniqueLocalIPv6(ETH).toString():homeSpan.getUniqueLocalIPv6(WiFi).toString();
+  String ipv6Str=ethernet?domusKit.getUniqueLocalIPv6(ETH).toString():domusKit.getUniqueLocalIPv6(WiFi).toString();
   String bssidStr=ethernet?String(""):WiFi.BSSIDstr();
   int rssi=ethernet?0:(int)WiFi.RSSI();
 
   char idfVersion[24];
   sprintf(idfVersion,"%d.%d.%d",ESP_IDF_VERSION_MAJOR,ESP_IDF_VERSION_MINOR,ESP_IDF_VERSION_PATCH);
 
-  hapOut << "{\"displayName\":\"" << Utils::escapeJSONString(homeSpan.displayName).c_str() << "\"";
-  hapOut << ",\"modelName\":\"" << Utils::escapeJSONString(homeSpan.modelName).c_str() << "\"";
-  hapOut << ",\"hostName\":\"" << Utils::escapeJSONString(homeSpan.hostName).c_str() << "\"";
-  hapOut << ",\"homeSpanVersion\":\"" << Utils::escapeJSONString(HOMESPAN_VERSION).c_str() << "\"";
-  hapOut << ",\"sketchVersion\":\"" << Utils::escapeJSONString(homeSpan.getSketchVersion()).c_str() << "\"";
+  hapOut << "{\"displayName\":\"" << Utils::escapeJSONString(domusKit.displayName).c_str() << "\"";
+  hapOut << ",\"modelName\":\"" << Utils::escapeJSONString(domusKit.modelName).c_str() << "\"";
+  hapOut << ",\"hostName\":\"" << Utils::escapeJSONString(domusKit.hostName).c_str() << "\"";
+  hapOut << ",\"domusKitVersion\":\"" << Utils::escapeJSONString(DOMUSKIT_VERSION).c_str() << "\"";
+  hapOut << ",\"sketchVersion\":\"" << Utils::escapeJSONString(domusKit.getSketchVersion()).c_str() << "\"";
   hapOut << ",\"arduinoEspVersion\":\"" << Utils::escapeJSONString(ARDUINO_ESP_VERSION).c_str() << "\"";
   hapOut << ",\"idfVersion\":\"" << Utils::escapeJSONString(idfVersion).c_str() << "\"";
   hapOut << ",\"board\":\"" << Utils::escapeJSONString(ARDUINO_BOARD).c_str() << "\"";
   hapOut << ",\"uptimeSec\":" << (unsigned long long)uptimeSec;
-  hapOut << ",\"bootTime\":\"" << Utils::escapeJSONString(homeSpan.webLog.bootTime).c_str() << "\"";
+  hapOut << ",\"bootTime\":\"" << Utils::escapeJSONString(domusKit.webLog.bootTime).c_str() << "\"";
   hapOut << ",\"resetReason\":\"" << Utils::escapeJSONString(Utils::resetReason()).c_str() << "\"";
-  hapOut << ",\"status\":\"" << Utils::escapeJSONString(homeSpan.statusString(stat)).c_str() << "\"";
+  hapOut << ",\"status\":\"" << Utils::escapeJSONString(domusKit.statusString(stat)).c_str() << "\"";
   hapOut << ",\"statusCode\":" << (int)stat;
   hapOut << ",\"statusDurationSec\":" << statTime;
   hapOut << ",\"interface\":\"" << (ethernet?"Ethernet":"WiFi") << "\"";
@@ -1370,32 +1370,32 @@ void HAPClient::getStatusJSON(HAPClient *hapClient, void (*callBack)(const char 
   hapOut << ",\"ipv6\":\"" << Utils::escapeJSONString(ipv6Str.c_str()).c_str() << "\"";
   hapOut << ",\"rssi\":" << rssi;
   hapOut << ",\"bssid\":\"" << Utils::escapeJSONString(bssidStr.c_str()).c_str() << "\"";
-  hapOut << ",\"disconnects\":" << (homeSpan.connected/2);
+  hapOut << ",\"disconnects\":" << (domusKit.connected/2);
   hapOut << ",\"paired\":" << (paired?"true":"false");
   hapOut << ",\"additionalPairing\":" << (additionalPairing?"true":"false");
   hapOut << ",\"adminControllers\":" << adminControllers;
   hapOut << ",\"totalControllers\":" << (int)HAPClient::controllerList.size();
-  hapOut << ",\"activeClients\":" << (int)homeSpan.hapList.size();
-  hapOut << ",\"accessoriesCount\":" << (int)homeSpan.Accessories.size();
-  hapOut << ",\"configNumber\":" << homeSpan.hapConfig.configNumber;
+  hapOut << ",\"activeClients\":" << (int)domusKit.hapList.size();
+  hapOut << ",\"accessoriesCount\":" << (int)domusKit.Accessories.size();
+  hapOut << ",\"configNumber\":" << domusKit.hapConfig.configNumber;
   hapOut << ",\"freeHeapInternal\":" << (int)heap_caps_get_free_size(MALLOC_CAP_DEFAULT|MALLOC_CAP_INTERNAL);
   hapOut << ",\"freeHeapPSRAM\":" << (int)heap_caps_get_free_size(MALLOC_CAP_DEFAULT|MALLOC_CAP_SPIRAM);
   hapOut << ",\"logs\":[";
 
-  if(homeSpan.webLog.maxEntries>0){
-    int lastIndex=homeSpan.webLog.nEntries-homeSpan.webLog.maxEntries;
+  if(domusKit.webLog.maxEntries>0){
+    int lastIndex=domusKit.webLog.nEntries-domusKit.webLog.maxEntries;
     if(lastIndex<0)
       lastIndex=0;
     boolean first=true;
-    for(int i=homeSpan.webLog.nEntries-1;i>=lastIndex;i--){
-      int index=i%homeSpan.webLog.maxEntries;
+    for(int i=domusKit.webLog.nEntries-1;i>=lastIndex;i--){
+      int index=i%domusKit.webLog.maxEntries;
       if(!first)
         hapOut << ",";
       first=false;
       hapOut << "{\"entry\":" << (i+1)
-             << ",\"uptimeSec\":" << (unsigned long long)(homeSpan.webLog.log[index].upTime/1000000ULL)
-             << ",\"clientIP\":\"" << Utils::escapeJSONString(homeSpan.webLog.log[index].clientIP).c_str()
-             << "\",\"message\":\"" << Utils::escapeJSONString(homeSpan.webLog.log[index].message).c_str() << "\"}";
+             << ",\"uptimeSec\":" << (unsigned long long)(domusKit.webLog.log[index].upTime/1000000ULL)
+             << ",\"clientIP\":\"" << Utils::escapeJSONString(domusKit.webLog.log[index].clientIP).c_str()
+             << "\",\"message\":\"" << Utils::escapeJSONString(domusKit.webLog.log[index].message).c_str() << "\"}";
     }
   }
 
@@ -1413,9 +1413,9 @@ void HAPClient::getStatusJSON(HAPClient *hapClient, void (*callBack)(const char 
 
 void HAPClient::checkNotifications(){
 
-  if(!homeSpan.Notifications.empty()){       // if there are Notifications to process    
-    eventNotify(homeSpan.Notifications);     // transmit EVENT Notifications
-    homeSpan.Notifications.clear();          // clear Notifications vector
+  if(!domusKit.Notifications.empty()){       // if there are Notifications to process
+    eventNotify(domusKit.Notifications);     // transmit EVENT Notifications
+    domusKit.Notifications.clear();          // clear Notifications vector
   }
 }
 
@@ -1425,11 +1425,11 @@ void HAPClient::checkTimedWrites(){
 
   unsigned long cTime=millis();                                       // get current time
 
-  auto tw=homeSpan.TimedWrites.begin();
-  while(tw!=homeSpan.TimedWrites.end()){
+  auto tw=domusKit.TimedWrites.begin();
+  while(tw!=domusKit.TimedWrites.end()){
     if((int32_t)(cTime - tw->second) > 0){                             // timer has expired (wraparound-safe)
        LOG2("Removing PID=%llu  ALARM=%lu\n",tw->first,tw->second);
-       tw=homeSpan.TimedWrites.erase(tw);
+       tw=domusKit.TimedWrites.erase(tw);
       }
     else
       tw++; 
@@ -1440,10 +1440,10 @@ void HAPClient::checkTimedWrites(){
 
 void HAPClient::eventNotify(SpanBufVec &pVec, HAPClient *ignore){
 
-  for(auto it=homeSpan.hapList.begin(); it!=homeSpan.hapList.end(); ++it){          // loop over all connection slots
+  for(auto it=domusKit.hapList.begin(); it!=domusKit.hapList.end(); ++it){          // loop over all connection slots
     if(&(*it)!=ignore){                                                             // if NOT flagged to be ignored (in cases where it is the client making a PUT request)
 
-      homeSpan.printfNotify(pVec,&(*it));              // create JSON (which may be of zero length if there are no applicable notifications for this cNum)
+      domusKit.printfNotify(pVec,&(*it));              // create JSON (which may be of zero length if there are no applicable notifications for this cNum)
       size_t nBytes=hapOut.getSize();
       hapOut.flush();
 
@@ -1453,7 +1453,7 @@ void HAPClient::eventNotify(SpanBufVec &pVec, HAPClient *ignore){
 
         hapOut.setLogLevel(2).setHapClient(&(*it));    
         hapOut << "EVENT/1.0 200 OK\r\nContent-Type: application/hap+json\r\nContent-Length: " << nBytes << "\r\n\r\n";
-        homeSpan.printfNotify(pVec,&(*it));
+        domusKit.printfNotify(pVec,&(*it));
         hapOut.flush();
 
         LOG2("\n-------- SENT ENCRYPTED! --------\n");
@@ -1476,7 +1476,7 @@ void HAPClient::tlvRespond(TLV8 &tlv8){
 
   LOG2("\n>>>>>>>>>> %s >>>>>>>>>>\n",client.remoteIP().toString().c_str());
   LOG2(body);
-  if(homeSpan.getLogLevel()>1)
+  if(domusKit.getLogLevel()>1)
     tlv8.print();
 
   hapOut.setHapClient(this);
@@ -1632,10 +1632,10 @@ void HAPClient::removeController(uint8_t *id){
     
     tearDown(NULL);                                              // teardown all remaining connections
     controllerList.clear();                                      // remove all remaining Controllers
-    homeSpan.updatePairingMDNS();                                // update Status Flag (Table 6-8)
-    homeSpan.resetStatus();                                      // reset hsStatus and StatusLED
-    if(homeSpan.pairCallback)                                    // if set, invoke user-defined Pairing Callback to indicate device has been un-paired
-      homeSpan.pairCallback(false);    
+    domusKit.updatePairingMDNS();                                // update Status Flag (Table 6-8)
+    domusKit.resetStatus();                                      // reset hsStatus and StatusLED
+    if(domusKit.pairCallback)                                    // if set, invoke user-defined Pairing Callback to indicate device has been un-paired
+      domusKit.pairCallback(false);
   }
 
   saveControllers();
@@ -1645,7 +1645,7 @@ void HAPClient::removeController(uint8_t *id){
 
 void HAPClient::tearDown(uint8_t *id){
 
-  for(HAPClient &hc : homeSpan.hapList){
+  for(HAPClient &hc : domusKit.hapList){
     if(id==NULL || (hc.cPair && !memcmp(id,hc.cPair->ID,hap_controller_IDBYTES))){
       LOG1("*** Terminating Client #%d\n",hc.clientNumber);
       hc.cPair=NULL;
@@ -1676,19 +1676,19 @@ void HAPClient::printControllers(){
 
 void HAPClient::saveControllers(){
 
-  if(homeSpan.controllerCallback)
-    homeSpan.controllerCallback();
+  if(domusKit.controllerCallback)
+    domusKit.controllerCallback();
 
   if(controllerList.empty()){
-    nvs_erase_key(homeSpan.hapNVS,"CONTROLLERS");
+    nvs_erase_key(domusKit.hapNVS,"CONTROLLERS");
     return;
   }
 
   TempBuffer<Controller> tBuf(controllerList.size());                    // create temporary buffer to hold Controller data
   std::copy(controllerList.begin(),controllerList.end(),tBuf.get());     // copy data from linked list to buffer
   
-  nvs_set_blob(homeSpan.hapNVS,"CONTROLLERS",tBuf,tBuf.len());           // update data
-  nvs_commit(homeSpan.hapNVS);                                           // commit to NVS  
+  nvs_set_blob(domusKit.hapNVS,"CONTROLLERS",tBuf,tBuf.len());           // update data
+  nvs_commit(domusKit.hapNVS);                                           // commit to NVS
 }
 
 
@@ -1764,7 +1764,7 @@ void HapOut::HapStreamBuffer::flushBuffer(){
   if(callBack)
     callBack(buffer,callBackUserData);
 
-  if(logLevel<=homeSpan.getLogLevel()){
+  if(logLevel<=domusKit.getLogLevel()){
     if(enablePrettyPrint)                         // if pretty print needed, use formatted method
       printFormatted(buffer,num,2);
     else                                          // if not, just print

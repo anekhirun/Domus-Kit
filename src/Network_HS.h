@@ -48,7 +48,7 @@ struct Network_HS {
   int numSSID;
 
   NetworkClient client;                   // client used for HTTP calls
-  unsigned long alarmTimeOut;             // alarm time after which access point is shut down and HomeSpan is re-started
+  unsigned long alarmTimeOut;             // alarm time after which access point is shut down and DomusKit is re-started
   int apStatus;                           // tracks access point status (0=timed-out, -1=cancel, 1=save)
 
   struct {
@@ -59,9 +59,9 @@ struct Network_HS {
   char setupCode[8+1];  
 
   void scan();                                                              // scan for WiFi networks and save only those with unique SSIDs
-  void serialConfigure();                                                   // configure homeSpan WiFi from serial monitor
+  void serialConfigure();                                                   // configure domusKit WiFi from serial monitor
   boolean allowedCode(char *s);                                             // checks if Setup Code is allowed (HAP defines a list of disallowed codes)
-  void apConfigure();                                                       // configure homeSpan WiFi and Setup Code using temporary Captive Access Point; only returns if sucessful, else ESP restarts
+  void apConfigure();                                                       // configure domusKit WiFi and Setup Code using temporary Captive Access Point; only returns if sucessful, else ESP restarts
   void processRequest(char *body, char *formData);                          // process the HTTP request
   int badRequestError();                                                    // return 400 error
 

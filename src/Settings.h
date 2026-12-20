@@ -30,27 +30,27 @@
 //////////////////////////////////////////////////////
 //                DEFAULT SETTINGS                  //  
 
-#define     DEFAULT_CATEGORY          Category::Lighting  // change with optional first argument in homeSpan.begin()
-#define     DEFAULT_DISPLAY_NAME      "HomeSpan Server"   // change with optional second argument in homeSpan.begin()
-#define     DEFAULT_HOST_NAME         "HomeSpan"          // change with optional third argument in homeSpan.begin()
-#define     DEFAULT_MODEL_NAME        "HomeSpan-ESP32"    // change with optional fourth argument in homeSpan.begin()
+#define     DEFAULT_CATEGORY          Category::Lighting  // change with optional first argument in domusKit.begin()
+#define     DEFAULT_DISPLAY_NAME      "DomusKit Server"   // change with optional second argument in domusKit.begin()
+#define     DEFAULT_HOST_NAME         "DomusKit"          // change with optional third argument in domusKit.begin()
+#define     DEFAULT_MODEL_NAME        "DomusKit-ESP32"    // change with optional fourth argument in domusKit.begin()
 
 #define     DEFAULT_SETUP_CODE        "46637726"          // changed during network setup or with 'S' command
 
-#define     DEFAULT_QR_ID             "HSPN"              // change with homeSpan.setQRID(qrID);
+#define     DEFAULT_QR_ID             "DKIT"              // change with domusKit.setQRID(qrID);
 
-#define     DEFAULT_AP_SSID           "HomeSpan-Setup"    // change with homeSpan.setApSSID(ssid)
-#define     DEFAULT_AP_PASSWORD       "homespan"          // change with homeSpan.setApPassword(pwd)
-#define     DEFAULT_OTA_PASSWORD      "homespan-ota"      // change with 'O' command
+#define     DEFAULT_AP_SSID           "DomusKit-Setup"    // change with domusKit.setApSSID(ssid)
+#define     DEFAULT_AP_PASSWORD       "domuskit"          // change with domusKit.setApPassword(pwd)
+#define     DEFAULT_OTA_PASSWORD      "domuskit-ota"      // change with 'O' command
 
-#define     DEFAULT_AP_TIMEOUT        300                 // change with homeSpan.setApTimeout(nSeconds)
-#define     DEFAULT_COMMAND_TIMEOUT   120                 // change with homeSpan.setCommandTimeout(nSeconds)
+#define     DEFAULT_AP_TIMEOUT        300                 // change with domusKit.setApTimeout(nSeconds)
+#define     DEFAULT_COMMAND_TIMEOUT   120                 // change with domusKit.setCommandTimeout(nSeconds)
 
-#define     DEFAULT_LOG_LEVEL         0                   // change with homeSpan.setLogLevel(level)
+#define     DEFAULT_LOG_LEVEL         0                   // change with domusKit.setLogLevel(level)
 
-#define     DEFAULT_TCP_PORT          80                  // change with homeSpan.setPort(port);
+#define     DEFAULT_TCP_PORT          80                  // change with domusKit.setPort(port);
 
-#define     DEFAULT_WEBLOG_URL        "status"            // change with optional fourth argument in homeSpan.enableWebLog()
+#define     DEFAULT_WEBLOG_URL        "status"            // change with optional fourth argument in domusKit.enableWebLog()
 
 #define     DEFAULT_FAVICON           "https://raw.githubusercontent.com/HomeSpan/HomeSpan/refs/heads/master/docs/images/HomeSpanLogo.png"
 
@@ -64,17 +64,17 @@
 /////////////////////////////////////////////////////
 //              OTA PARTITION INFO                 //
 
-#define     HOMESPAN_MAGIC_COOKIE     "HomeSpanMagicCookie##2022"
+#define     DOMUSKIT_MAGIC_COOKIE     "DomusKitMagicCookie##2026"
 
 /////////////////////////////////////////////////////
 //      Message Log Level Control Macros           //
 //       0=Minimal, 1=Informative, 2=All           //
 
-#define LOG0(format,...) do{ if(homeSpan.getLogLevel()>=0)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
-#define LOG1(format,...) do{ if(homeSpan.getLogLevel()>=1)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
-#define LOG2(format,...) do{ if(homeSpan.getLogLevel()>=2)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
+#define LOG0(format,...) do{ if(domusKit.getLogLevel()>=0)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
+#define LOG1(format,...) do{ if(domusKit.getLogLevel()>=1)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
+#define LOG2(format,...) do{ if(domusKit.getLogLevel()>=2)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
 
-#define WEBLOG(format,...) homeSpan.addWebLog(false, format __VA_OPT__(,) __VA_ARGS__);
+#define WEBLOG(format,...) domusKit.addWebLog(false, format __VA_OPT__(,) __VA_ARGS__);
    
 //////////////////////////////////////////////////////
 //   Types of Accessory Categories                  //

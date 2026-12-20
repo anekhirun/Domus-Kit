@@ -33,7 +33,7 @@ void setup() {
   Serial.flush();
   delay(1000);                    // wait for interface to flush
 
-  Serial.print("\n\nHomeSpan RF Transmitter Example\n\n");
+  Serial.print("\n\nDomusKit RF Transmitter Example\n\n");
 
   RFControl rf(13);               // create an instance of RFControl with signal output to pin 13 of the ESP32
 

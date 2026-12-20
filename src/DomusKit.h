@@ -93,8 +93,8 @@ static TLV8 NULL_TLV{};
 ///////////////////////////////
 // Macros to lock/unlock poll() mutex
 
-#define homeSpanPAUSE std::shared_lock pollLock(homeSpan.getMutex());
-#define homeSpanRESUME if(pollLock.owns_lock()){pollLock.unlock();}
+#define domusKitPAUSE std::shared_lock pollLock(domusKit.getMutex());
+#define domusKitRESUME if(pollLock.owns_lock()){pollLock.unlock();}
 
 ///////////////////////////////
 
@@ -103,31 +103,31 @@ extern "C" bool verifyRollbackLater();    // declare pre-defined Arduino-ESP32 v
 ///////////////////////////////
 
 enum HS_STATUS {
-  HS_INITIAL_SETUP,                       // HomeSpan is running code in the setup() portion of the sketch
+  HS_INITIAL_SETUP,                       // DomusKit is running code in the setup() portion of the sketch
   HS_WIFI_NEEDED,                         // WiFi Credentials have not yet been set/stored
-  HS_WIFI_CONNECTING,                     // HomeSpan is trying to connect to the network specified in the stored WiFi Credentials
-  HS_PAIRING_NEEDED,                      // HomeSpan is connected to central WiFi network, but device has not yet been paired to HomeKit
-  HS_PAIRED,                              // HomeSpan is connected to central WiFi network and the device has been paired to HomeKit
-  HS_CONNECTED,                           // HomeSpan has at least one verified client connection from HomeKit
+  HS_WIFI_CONNECTING,                     // DomusKit is trying to connect to the network specified in the stored WiFi Credentials
+  HS_PAIRING_NEEDED,                      // DomusKit is connected to central WiFi network, but device has not yet been paired to HomeKit
+  HS_PAIRED,                              // DomusKit is connected to central WiFi network and the device has been paired to HomeKit
+  HS_CONNECTED,                           // DomusKit has at least one verified client connection from HomeKit
   HS_ENTERING_CONFIG_MODE,                // User has requested the device to enter into Command Mode
-  HS_CONFIG_MODE_EXIT,                    // HomeSpan is in Command Mode with "Exit Command Mode" specified as choice
-  HS_CONFIG_MODE_REBOOT,                  // HomeSpan is in Command Mode with "Reboot" specified as choice
-  HS_CONFIG_MODE_LAUNCH_AP,               // HomeSpan is in Command Mode with "Launch Access Point" specified as choice
-  HS_CONFIG_MODE_UNPAIR,                  // HomeSpan is in Command Mode with "Unpair Device" specified as choice
-  HS_CONFIG_MODE_ERASE_WIFI,              // HomeSpan is in Command Mode with "Erase WiFi Credentials" specified as choice
+  HS_CONFIG_MODE_EXIT,                    // DomusKit is in Command Mode with "Exit Command Mode" specified as choice
+  HS_CONFIG_MODE_REBOOT,                  // DomusKit is in Command Mode with "Reboot" specified as choice
+  HS_CONFIG_MODE_LAUNCH_AP,               // DomusKit is in Command Mode with "Launch Access Point" specified as choice
+  HS_CONFIG_MODE_UNPAIR,                  // DomusKit is in Command Mode with "Unpair Device" specified as choice
+  HS_CONFIG_MODE_ERASE_WIFI,              // DomusKit is in Command Mode with "Erase WiFi Credentials" specified as choice
   HS_CONFIG_MODE_EXIT_SELECTED,           // User has selected "Exit Command Mode" 
   HS_CONFIG_MODE_REBOOT_SELECTED,         // User has select "Reboot" from the Command Mode
   HS_CONFIG_MODE_LAUNCH_AP_SELECTED,      // User has selected "Launch AP Access" from the Command Mode
   HS_CONFIG_MODE_UNPAIR_SELECTED,         // User has seleected "Unpair Device" from the Command Mode
   HS_CONFIG_MODE_ERASE_WIFI_SELECTED,     // User has selected "Erase WiFi Credentials" from the Command Mode
-  HS_REBOOTING,                           // HomeSpan is in the process of rebooting the device
-  HS_FACTORY_RESET,                       // HomeSpan is in the process of performing a Factory Reset of device
-  HS_AP_STARTED,                          // HomeSpan has started the Access Point but no one has yet connected
+  HS_REBOOTING,                           // DomusKit is in the process of rebooting the device
+  HS_FACTORY_RESET,                       // DomusKit is in the process of performing a Factory Reset of device
+  HS_AP_STARTED,                          // DomusKit has started the Access Point but no one has yet connected
   HS_AP_CONNECTED,                        // The Access Point is started and a user device has been connected
-  HS_AP_TERMINATED,                       // HomeSpan has terminated the Access Point 
-  HS_OTA_STARTED,                         // HomeSpan is in the process of receiving an Over-the-Air software update
-  HS_WIFI_SCANNING,                       // HomeSpan is in the process of scanning for WiFi networks
-  HS_ETH_CONNECTING                       // HomeSpan is trying to connect to an Ethernet network
+  HS_AP_TERMINATED,                       // DomusKit has terminated the Access Point
+  HS_OTA_STARTED,                         // DomusKit is in the process of receiving an Over-the-Air software update
+  HS_WIFI_SCANNING,                       // DomusKit is in the process of scanning for WiFi networks
+  HS_ETH_CONNECTING                       // DomusKit is trying to connect to an Ethernet network
 };
 
 //////////////////////////////////////////////////////////
@@ -179,10 +179,10 @@ struct SpanUserCommand;
 
 struct HAPClient;
 
-extern Span homeSpan;
+extern Span domusKit;
 
 ////////////////////////////////////////////////////////
-// INTERNAL HOMESPAN STRUCTURES - NOT FOR USER ACCESS //
+// INTERNAL DOMUSKIT STRUCTURES - NOT FOR USER ACCESS //
 ////////////////////////////////////////////////////////
 
 struct SpanPartition{
@@ -251,7 +251,7 @@ struct SpanOTA{                               // manages OTA process
   static boolean enabled;                     // enables OTA - default if not enabled
   static boolean auth;                        // indicates whether OTA password is required
   static int otaPercent;
-  static boolean safeLoad;                    // indicates whether OTA update should reject any application update that is not another HomeSpan sketch
+  static boolean safeLoad;                    // indicates whether OTA update should reject any application update that is not another DomusKit sketch
   
   int init(boolean auth, boolean safeLoad, const char *pwd);
   int setPassword(const char *pwd);
@@ -285,7 +285,7 @@ class Span{
   char *modelName = NULL;                       // model name of this device - broadcast as Bonjour field "md"
   char category[3]="";                          // category ID of primary accessory - broadcast as Bonjour field "ci" (HAP Section 13)
   unsigned long snapTime;                       // current time (in millis) snapped before entering Service loops() or updates()
-  boolean isInitialized=false;                  // flag indicating HomeSpan has been initialized
+  boolean isInitialized=false;                  // flag indicating DomusKit has been initialized
   boolean isBridge=true;                        // flag indicating whether device is configured as a bridge (i.e. first Accessory contains nothing but AccessoryInformation and HAPProtocolInformation)
   HapQR qrCode;                                 // optional QR Code to use for pairing
   const char *sketchVersion="n/a";              // version of the sketch
@@ -301,8 +301,8 @@ class Span{
   boolean initialPollingCompleted=false;        // flag to indicate whether polling task has initially completed
   boolean forceConfigIncrement=false;           // flag to indicate whether configuration number (MDNS C# value) should be incremented even if database config has not changed
   char *compileTime=NULL;                       // optional compile time string --- can be set with call to setCompileTime()
-  HS_STATUS hsStatus=HS_INITIAL_SETUP;          // current HomeSpan status
-  uint64_t hsStatusTime=0;                      // timestamp (in seconds) of latest recent HomeSpan status update
+  HS_STATUS hsStatus=HS_INITIAL_SETUP;          // current DomusKit status
+  uint64_t hsStatusTime=0;                      // timestamp (in seconds) of latest recent DomusKit status update
   std::shared_mutex hsStatusMux;                // shared read/write lock
    
   nvs_handle charNVS;                           // handle for non-volatile-storage of Characteristics data
@@ -334,30 +334,30 @@ class Span{
   unsigned long comModeLife=DEFAULT_COMMAND_TIMEOUT*1000;     // length of time (in milliseconds) to keep Command Mode alive before resuming normal operations
   unsigned long cbComTime=DEFAULT_CB_COMMAND_TIME;            // time (in milliseconds) for Control Button to trigger Command Mode enter/exit
   unsigned long cbResTime=DEFAULT_CB_RESET_TIME;              // time (in milliseconds) for Control Button to trigger Factory Reset
-  uint16_t tcpPortNum=DEFAULT_TCP_PORT;                       // port for TCP communications between HomeKit and HomeSpan
+  uint16_t tcpPortNum=DEFAULT_TCP_PORT;                       // port for TCP communications between HomeKit and DomusKit
   char qrID[5]="";                                            // Setup ID used for pairing with QR Code
   void (*connectionCallback)(int)=NULL;                       // optional callback function to invoke every time WiFi or Ethernet connectivity is established or re-established
   void (*weblogCallback)(String &)=NULL;                      // optional callback function to invoke after header table in Web Log is produced
   void (*pairCallback)(boolean isPaired)=NULL;                // optional callback function to invoke when pairing is established (true) or lost (false)
   boolean autoStartAPEnabled=false;                           // enables auto start-up of Access Point when WiFi Credentials not found
   void (*apFunction)()=NULL;                                  // optional function to invoke when starting Access Point
-  void (*statusCallback)(HS_STATUS status)=NULL;              // optional callback when HomeSpan status changes
+  void (*statusCallback)(HS_STATUS status)=NULL;              // optional callback when DomusKit status changes
   void (*rebootCallback)(uint8_t)=NULL;                       // optional callback when device reboots
   void (*controllerCallback)()=NULL;                          // optional callback when Controller is added/removed/changed
   void (*pollingCallback)()=NULL;                             // optional callback when polling task reaching initial completion (only called once)
   void (*getCharacteristicsCallback)(const char *)=NULL;      // optional callback function to invoke every time HomeKit sends a getCharacteristics request
   
   NetworkServer *hapServer = NULL;                 // pointer to the HAP Server connection
-  Blinker *statusLED = NULL;                       // indicates HomeSpan status
+  Blinker *statusLED = NULL;                       // indicates DomusKit status
   Blinkable *statusDevice = NULL;                   // the device used for the Blinker
-  PushButton *controlButton = NULL;                 // controls HomeSpan configuration and resets
+  PushButton *controlButton = NULL;                 // controls DomusKit configuration and resets
   Network_HS network;                               // configures WiFi and Setup Code via either serial monitor or temporary Access Point
   SpanWebLog webLog;                                // optional web status/log
   TaskHandle_t pollTaskHandle = NULL;               // optional task handle to use for poll() function
   TaskHandle_t loopTaskHandle = NULL;               // Arduino Loop Task handle
   boolean verboseWifiReconnect = true;              // set to false to not print WiFi reconnect attempts messages
   std::shared_mutex pollMutex;                      // mutex lock for poll task
-  hsWatchdogTimer hsWDT;                            // general homeSpan watchdog timer
+  hsWatchdogTimer hsWDT;                            // general domusKit watchdog timer
   boolean mdnsStarted = false;                      // flag indicating MDNS service has started
   boolean additionalPairing = false;                // flag indicating additional Pair-Setup window is open
   boolean additionalPairingAutoClose = true;        // flag indicating additional Pair-Setup window closes after pairing
@@ -379,7 +379,7 @@ class Span{
 
   void pollTask();                                                       // poll HAP Clients and process any new HAP requests
   void configureNetwork();                                               // configure Network services (MDNS, WebLog,  OTA, etc.) and start HAP Server
-  void commandMode();                                                    // allows user to control and reset HomeSpan settings with the control button
+  void commandMode();                                                    // allows user to control and reset DomusKit settings with the control button
   void setStatus(HS_STATUS hst);                                         // sets hsStatus to hst, updates statusLED, and calls statusCallback
   void resetStatus();                                                    // resets hsStatus, updates statusLED, and calls statusCallback
   void reboot();                                                         // reboots device
@@ -407,7 +407,7 @@ class Span{
     return(strlen(uuid)!=36 || x!=36);
   }
 
-  QueueHandle_t networkEventQueue = NULL;                  // queue to transmit network events from callback thread to HomeSpan thread
+  QueueHandle_t networkEventQueue = NULL;                  // queue to transmit network events from callback thread to DomusKit thread
   void networkCallback(const arduino_event_t &event);      // network event handler (works for WiFi as well as Ethernet)
 
   void init();    // performs all late-stage initializations needed
@@ -461,7 +461,7 @@ class Span{
   int getLogLevel(){return(logLevel);}                                                   // get Log Level
   Span& setSerialInputDisable(boolean val){serialInputDisabled=val;return(*this);}       // sets whether serial input is disabled (true) or enabled (false)
   boolean getSerialInputDisable(){return(serialInputDisabled);}                          // returns true if serial input is disabled, or false if serial input in enabled
-  Span& setPortNum(uint16_t port){tcpPortNum=port;return(*this);}                        // sets the TCP port number to use for communications between HomeKit and HomeSpan
+  Span& setPortNum(uint16_t port){tcpPortNum=port;return(*this);}                        // sets the TCP port number to use for communications between HomeKit and DomusKit
   Span& setQRID(const char *id);                                                         // sets the Setup ID for optional pairing with a QR Code
   Span& setSketchVersion(const char *sVer){sketchVersion=sVer;return(*this);}            // set optional sketch version number
   const char *getSketchVersion(){return sketchVersion;}                                  // get sketch version number
@@ -471,10 +471,10 @@ class Span{
   Span& enableAutoStartAP(){autoStartAPEnabled=true;return(*this);}                      // enables auto start-up of Access Point when WiFi Credentials not found
   Span& setWifiCredentials(const char *ssid, const char *pwd);                           // sets WiFi Credentials
   Span& setConnectionTimes(uint32_t minTime, uint32_t maxTime, uint8_t nSteps);          // sets min/max WiFi connection times (in seconds) and number of steps
-  std::pair<HS_STATUS,uint32_t> getStatus();                                             // returns current HomeSpan status and duration
-  void resetStatusDuration();                                                            // resets HomeSpan status duration to zero
-  Span& setStatusCallback(void (*f)(HS_STATUS status)){statusCallback=f;return(*this);}  // sets an optional user-defined function to call when HomeSpan status changes
-  const char* statusString(HS_STATUS s);                                                 // returns char string for HomeSpan status change messages
+  std::pair<HS_STATUS,uint32_t> getStatus();                                             // returns current DomusKit status and duration
+  void resetStatusDuration();                                                            // resets DomusKit status duration to zero
+  Span& setStatusCallback(void (*f)(HS_STATUS status)){statusCallback=f;return(*this);}  // sets an optional user-defined function to call when DomusKit status changes
+  const char* statusString(HS_STATUS s);                                                 // returns char string for DomusKit status change messages
   Span& setPairingCode(const char *s, boolean progCall=true);                            // sets the Pairing Code - use is NOT recommended.  Use 'S' from CLI instead
   Span& setAdditionalPairing(boolean enable=true, uint32_t timeoutSec=0, boolean closeOnPair=true);  // opens/closes optional additional Pair-Setup window
   boolean getAdditionalPairing();                                                        // returns true if additional Pair-Setup window is open, auto-expiring if needed
@@ -531,7 +531,7 @@ class Span{
   std::shared_mutex& getMutex(){return(pollMutex);}
 
   void autoPoll(uint32_t stackSize=8192, uint32_t priority=1, uint32_t core=0){
-    xTaskCreateUniversal( [](void *parms){for(;;)homeSpan.pollTask();}, "pollTask", stackSize, NULL, priority, &pollTaskHandle, core);
+    xTaskCreateUniversal( [](void *parms){for(;;)domusKit.pollTask();}, "pollTask", stackSize, NULL, priority, &pollTaskHandle, core);
   }
 
   TaskHandle_t getAutoPollTask(){return(pollTaskHandle);}
@@ -545,9 +545,9 @@ class Span{
     return(*this);
   }
 
-  Span& enableWatchdog(uint16_t nSeconds=CONFIG_ESP_TASK_WDT_TIMEOUT_S){hsWDT.enable(nSeconds);return(*this);}      // enables HomeSpan watchdog with timeout of nSeconds
-  void disableWatchdog(){hsWDT.disable();}                                                                          // disables HomeSpan watchdog
-  void resetWatchdog(){hsWDT.reset();}                                                                              // resets HomeSpan watchdog
+  Span& enableWatchdog(uint16_t nSeconds=CONFIG_ESP_TASK_WDT_TIMEOUT_S){hsWDT.enable(nSeconds);return(*this);}      // enables DomusKit watchdog with timeout of nSeconds
+  void disableWatchdog(){hsWDT.disable();}                                                                          // disables DomusKit watchdog
+  void resetWatchdog(){hsWDT.reset();}                                                                              // resets DomusKit watchdog
 
   Span& addBssidName(String bssid, string name){bssid.toUpperCase();bssidNames[bssid.c_str()]=name;return(*this);}
 
@@ -775,18 +775,18 @@ class SpanCharacteristic{
       size_t len;    
 
       if(format<FORMAT::STRING){
-        if(nvs_get_u64(homeSpan.charNVS,nvsKey,&(value.UINT64))!=ESP_OK) {
-          nvs_set_u64(homeSpan.charNVS,nvsKey,value.UINT64);                // store data as uint64_t regardless of actual type (it will be read correctly when access through uvGet())         
-          nvs_commit(homeSpan.charNVS);                                     // commit to NVS  
+        if(nvs_get_u64(domusKit.charNVS,nvsKey,&(value.UINT64))!=ESP_OK) {
+          nvs_set_u64(domusKit.charNVS,nvsKey,value.UINT64);                // store data as uint64_t regardless of actual type (it will be read correctly when access through uvGet())
+          nvs_commit(domusKit.charNVS);                                     // commit to NVS
         }     
       } else {
-        if(!nvs_get_str(homeSpan.charNVS,nvsKey,NULL,&len)){
+        if(!nvs_get_str(domusKit.charNVS,nvsKey,NULL,&len)){
           value.STRING = (char *)hs_realloc(value.STRING,len);
-          nvs_get_str(homeSpan.charNVS,nvsKey,value.STRING,&len);
+          nvs_get_str(domusKit.charNVS,nvsKey,value.STRING,&len);
         }
         else {
-          nvs_set_str(homeSpan.charNVS,nvsKey,value.STRING);               // store string data
-          nvs_commit(homeSpan.charNVS);                                    // commit to NVS  
+          nvs_set_str(domusKit.charNVS,nvsKey,value.STRING);               // store string data
+          nvs_commit(domusKit.charNVS);                                    // commit to NVS
         }
       }
     }
@@ -836,7 +836,7 @@ class SpanCharacteristic{
     uvSet(value,val);
     uvSet(newValue,value);
       
-    updateTime=homeSpan.snapTime;
+    updateTime=domusKit.snapTime;
 
     if(notify){
       if((perms&EV) && (updateFlag!=2)){        // only broadcast notification if EV permission is set AND update is NOT being done in context of write-response
@@ -844,12 +844,12 @@ class SpanCharacteristic{
         sb.characteristic=this;                 // set characteristic          
         sb.status=StatusCode::OK;               // set status
         sb.val=(char *)"";                      // set dummy static "val" so that printfNotify knows to consider this "update"
-        homeSpan.Notifications.push_back(sb);   // store SpanBuf in Notifications vector  
+        domusKit.Notifications.push_back(sb);   // store SpanBuf in Notifications vector
       }
     
       if(nvsKey){
-        nvs_set_u64(homeSpan.charNVS,nvsKey,value.UINT64);            // store data as uint64_t regardless of actual type (it will be read correctly when access through uvGet())         
-        nvs_commit(homeSpan.charNVS);
+        nvs_set_u64(domusKit.charNVS,nvsKey,value.UINT64);            // store data as uint64_t regardless of actual type (it will be read correctly when access through uvGet())
+        nvs_commit(domusKit.charNVS);
       }
     }
     
@@ -966,7 +966,7 @@ class SpanPoint {
   static nvs_handle pointNVS;                 // NVS storage for channel number (only used for remote devices)
 
   static void dataReceived(const esp_now_recv_info *info, const uint8_t *incomingData, int len);
-  static void init(const char *password="HomeSpan");
+  static void init(const char *password="DomusKit");
   static void setAsHub(){isHub=true;}
   static uint8_t nextChannel();
   
@@ -984,7 +984,7 @@ class SpanPoint {
   HS_NEW_DELETE
 
   [[deprecated]]
-  SpanPoint(const char *macAddress, int sendSize, int receiveSize, int queueDepth=1, boolean useAPaddress=false);  /* !!! SpanPoint is deprecated and will be removed in a future version of HomeSpan.  Please use the new SpanCast library instead. */
+  SpanPoint(const char *macAddress, int sendSize, int receiveSize, int queueDepth=1, boolean useAPaddress=false);  /* !!! SpanPoint is deprecated and will be removed in a future version of DomusKit.  Please use the new SpanCast library instead. */
   static void setPassword(const char *pwd){init(pwd);}
   static void setChannelMask(uint16_t mask);
   static void setEncryption(boolean encrypt){useEncryption=encrypt;}

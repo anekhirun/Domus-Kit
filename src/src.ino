@@ -25,13 +25,13 @@
  *  
  ********************************************************************************/
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 
 void setup() {
  
   Serial.begin(115200);
 
-  homeSpan.begin(Category::Lighting,"HomeSpan Basic");
+  domusKit.begin(Category::Lighting,"DomusKit Basic");
 
   SPAN_ACCESSORY("Bridge");
 
@@ -45,5 +45,5 @@ void setup() {
 }
 
 void loop(){
-  homeSpan.poll();
+  domusKit.poll();
 }

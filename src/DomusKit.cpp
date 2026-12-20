@@ -47,17 +47,17 @@
   typedef MD5Builder hsOtaHash_t;
 #endif
 
-#include "HomeSpan.h"
+#include "DomusKit.h"
 #include "HAP.h"
 #include <mutex>
 #include <algorithm>
 
-const __attribute__((section(".rodata_custom_desc"))) SpanPartition spanPartition = {HOMESPAN_MAGIC_COOKIE,0};
+const __attribute__((section(".rodata_custom_desc"))) SpanPartition spanPartition = {DOMUSKIT_MAGIC_COOKIE,0};
 
 using namespace Utils;
 
 HapOut hapOut;                      // Specialized output stream that can both print to serial monitor and encrypt/transmit to HAP Clients with minimal memory usage (global-scoped variable)
-Span homeSpan;                      // HAP Attributes database and all related control functions for this Accessory (global-scoped variable)
+Span domusKit;                      // HAP Attributes database and all related control functions for this Accessory (global-scoped variable)
 HapCharacteristics hapChars;        // Instantiation of all HAP Characteristics used to create SpanCharacteristics (global-scoped variable)
 
 ///////////////////////////////
@@ -66,14 +66,14 @@ HapCharacteristics hapChars;        // Instantiation of all HAP Characteristics 
 
 // init() is a global "weak" function pre-defined in the Arduino-ESP32 library.
 // It gets called at the end of initArduino(), which in turn is called just before the loopTask that then calls setup() and loop().
-// Defining init() here allows HomeSpan to perform late-stage initializations immediately before setup() is called
+// Defining init() here allows DomusKit to perform late-stage initializations immediately before setup() is called
 
 extern "C" void init(){                        
   static boolean initialized=false;         // ensure this function is only called once
   if(initialized)
     return;
   initialized=true;
-  homeSpan.init();                          // call the init() method in homeSpan
+  domusKit.init();                          // call the init() method in domusKit
 }
 
 ///////////////////////////////
@@ -103,7 +103,7 @@ void Span::init(){
 
   log_i("Initializing Span");
 
-  WiFi.setAutoReconnect(false);                           // allow HomeSpan to handle disconnect/reconnect logic
+  WiFi.setAutoReconnect(false);                           // allow DomusKit to handle disconnect/reconnect logic
   WiFi.persistent(false);                                 // do not permanently store WiFi configuration data
   WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);              // scan ALL channels - do NOT stop at first SSID match, else you could connect to weaker BSSID
   WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);          // sort scan data by RSSI and connect to strongest BSSID with matching SSID
@@ -115,14 +115,14 @@ void Span::init(){
 
   Network.onEvent([](arduino_event_t *event){
     if(event->event_id==ARDUINO_EVENT_ETH_START){
-      homeSpan.ethernetStarted=true;
-      homeSpan.ethernetEnabled=true;
+      domusKit.ethernetStarted=true;
+      domusKit.ethernetEnabled=true;
     } else if(event->event_id==ARDUINO_EVENT_ETH_STOP){
-      homeSpan.ethernetStarted=false;
-      if(!homeSpan.ethernetForced)
-        homeSpan.ethernetEnabled=false;
+      domusKit.ethernetStarted=false;
+      if(!domusKit.ethernetForced)
+        domusKit.ethernetEnabled=false;
     }
-    xQueueSend(homeSpan.networkEventQueue, event, (TickType_t) 0);
+    xQueueSend(domusKit.networkEventQueue, event, (TickType_t) 0);
   });
 }
 
@@ -151,17 +151,17 @@ void Span::begin(Category catID, const char *_displayName, const char *_hostName
   } else
   
   if(!nvs_get_blob(wifiNVS,"WIFIDATA",NULL,&len) && len==sizeof(network.wifiData))  // else if found WiFi data in NVS
-    nvs_get_blob(wifiNVS,"WIFIDATA",&homeSpan.network.wifiData,&len);               // retrieve data  
+    nvs_get_blob(wifiNVS,"WIFIDATA",&domusKit.network.wifiData,&len);               // retrieve data
 
   delay(2000);
 
   LOG0("\n************************************************************\n"
-                 "Welcome to HomeSpan!\n"
+                 "Welcome to DomusKit!\n"
                  "Apple HomeKit for the Espressif ESP-32/S2/S3/C3/C5/C6 chips\n"
                  "************************************************************\n\n"
                  "** Please ensure serial monitor is set to transmit <newlines>\n\n");
 
-  processSerialCommand("c");        // print homeSpan configuration
+  processSerialCommand("c");        // print domusKit configuration
 
   uint8_t otaRequired=0;
   nvs_get_u8(otaNVS,"OTA_REQUIRED",&otaRequired);
@@ -180,7 +180,7 @@ void Span::begin(Category catID, const char *_displayName, const char *_hostName
 void Span::poll() {
 
   if(pollTaskHandle){
-    LOG0("\n** FATAL ERROR: Do not call homeSpan.poll() directly if homeSpan.autoPoll() is used!\n** PROGRAM HALTED **\n\n");
+    LOG0("\n** FATAL ERROR: Do not call domusKit.poll() directly if domusKit.autoPoll() is used!\n** PROGRAM HALTED **\n\n");
     vTaskDelete(pollTaskHandle);
     while(1);    
   }
@@ -196,13 +196,13 @@ void Span::pollTask() {
   currentClient=hapList.end();
 
   if(!strlen(category)){
-    LOG0("\n** FATAL ERROR: Cannot start homeSpan polling without an initial call to homeSpan.begin()!\n** PROGRAM HALTED **\n\n");
+    LOG0("\n** FATAL ERROR: Cannot start domusKit polling without an initial call to domusKit.begin()!\n** PROGRAM HALTED **\n\n");
     while(1);    
   }
 
   if(!isInitialized){
   
-    processSerialCommand("i");        // print homeSpan configuration info
+    processSerialCommand("i");        // print domusKit configuration info
            
     HAPClient::init();                // read NVS and load HAP settings  
 
@@ -281,9 +281,9 @@ void Span::pollTask() {
   while(currentClient!=hapList.end()){
     if(currentClient->client.connected()){                                   // if the client is connected
       if(currentClient->client.available()){                                 // if client has data available
-        homeSpan.lastClientIP=currentClient->client.remoteIP().toString();   // store IP Address for web logging
+        domusKit.lastClientIP=currentClient->client.remoteIP().toString();   // store IP Address for web logging
         currentClient->processRequest();                                     // PROCESS HAP REQUEST
-        homeSpan.lastClientIP="0.0.0.0";                                     // reset stored IP address to show "0.0.0.0" if homeSpan.getClientIP() is used in any other context 
+        domusKit.lastClientIP="0.0.0.0";                                     // reset stored IP address to show "0.0.0.0" if domusKit.getClientIP() is used in any other context
       }
       if(currentClient->cPair)
         triggerStatus=HS_PAIRED;
@@ -622,9 +622,9 @@ void Span::configureNetwork(){
   mdns_service_txt_item_set("_hap","_tcp","pv","1.1");           // HAP version - MUST be set to "1.1" (HAP Section 6.6.3)
   mdns_service_txt_item_set("_hap","_tcp","s#","1");             // HAP current state - MUST be set to "1"
 
-  homeSpan.updatePairingMDNS();                                  // set Status Flag (Table 6-8)
+  domusKit.updatePairingMDNS();                                  // set Status Flag (Table 6-8)
 
-  mdns_service_txt_item_set("_hap","_tcp","hspn",HOMESPAN_VERSION);             // HomeSpan Version Number (info only - NOT used by HAP)
+  mdns_service_txt_item_set("_hap","_tcp","dmkt",DOMUSKIT_VERSION);             // DomusKit Version Number (info only - NOT used by HAP)
   mdns_service_txt_item_set("_hap","_tcp","ard-esp32",ARDUINO_ESP_VERSION);     // Arduino-ESP32 Version Number (info only - NOT used by HAP)
   mdns_service_txt_item_set("_hap","_tcp","board",ARDUINO_VARIANT);             // Board Name (info only - NOT used by HAP)
   mdns_service_txt_item_set("_hap","_tcp","sketch",sketchVersion);              // Sketch Version (info only - NOT used by HAP)
@@ -754,7 +754,7 @@ void Span::processSerialCommand(const char *c){
         LOG0("-  *** WARNING: Device Control Pin is UNDEFINED");
       }
       LOG0("\nSketch Version:   %s",getSketchVersion());  
-      LOG0("\nHomeSpan Version: %s",HOMESPAN_VERSION);
+      LOG0("\nDomusKit Version: %s",DOMUSKIT_VERSION);
       LOG0("\nArduino-ESP Ver.: %s",ARDUINO_ESP_VERSION);
       LOG0("\nESP-IDF Version:  %d.%d.%d",ESP_IDF_VERSION_MAJOR,ESP_IDF_VERSION_MINOR,ESP_IDF_VERSION_PATCH);
       LOG0("\nESP32 Chip:       %s Rev %d %s-core %luMB Flash", ESP.getChipModel(),ESP.getChipRevision(),
@@ -878,7 +878,7 @@ void Span::processSerialCommand(const char *c){
 
     case 's': {    
       
-      LOG0("\n*** HomeSpan Status ***\n\n");
+      LOG0("\n*** DomusKit Status ***\n\n");
 
       if(!ethernetEnabled){
         LOG0("IP Addresses:      IPv4 = %s  IPv6 = %s  (Band: %s  RSSI=%d  BSSID=%s",WiFi.localIP().toString().c_str(),getUniqueLocalIPv6(WiFi).toString().c_str(),WiFi.getBand()==1?"2.4 GHz":"5.0 GHz",WiFi.RSSI(),WiFi.BSSIDstr().c_str());
@@ -981,13 +981,13 @@ void Span::processSerialCommand(const char *c){
       HAPClient::tearDown(NULL);                                                // tear down all verified connections
       HAPClient::controllerList.clear();                                        // clear all Controller data  
       HAPClient::saveControllers();
-      LOG0("\n*** HomeSpan Pairing Data DELETED ***\n\n");
+      LOG0("\n*** DomusKit Pairing Data DELETED ***\n\n");
             
       LOG0("\nDEVICE NOT YET PAIRED -- PLEASE PAIR WITH HOMEKIT APP\n\n");
-      homeSpan.updatePairingMDNS();                                             // update Status Flag (Table 6-8)
+      domusKit.updatePairingMDNS();                                             // update Status Flag (Table 6-8)
 
-      if(homeSpan.pairCallback)
-        homeSpan.pairCallback(false);
+      if(domusKit.pairCallback)
+        domusKit.pairCallback(false);
 
       resetStatus();      
     }
@@ -1067,7 +1067,7 @@ void Span::processSerialCommand(const char *c){
       
       nvs_erase_all(hapNVS);
       nvs_commit(hapNVS);      
-      LOG0("\n*** HomeSpan Device ID and Pairing Data DELETED!  Restarting...\n\n");
+      LOG0("\n*** DomusKit Device ID and Pairing Data DELETED!  Restarting...\n\n");
       reboot();
     }
     break;
@@ -1143,7 +1143,7 @@ void Span::processSerialCommand(const char *c){
 
     case 'i':{
 
-      LOG0("\n*** HomeSpan Info ***\n\n");
+      LOG0("\n*** DomusKit Info ***\n\n");
 
       int nErrors=0;
       int nWarnings=0;
@@ -1331,9 +1331,9 @@ void Span::processSerialCommand(const char *c){
       
       LOG0("\n*** Pairing Data used for Cloning another Device\n\n");
       char *buf;
-      LOG0("Accessory data:  %s\n",homeSpan.getPairingInfo(&buf));
+      LOG0("Accessory data:  %s\n",domusKit.getPairingInfo(&buf));
       free(buf);
-      for(auto it=homeSpan.controllerListBegin(); it!=homeSpan.controllerListEnd(); ++it){
+      for(auto it=domusKit.controllerListBegin(); it!=domusKit.controllerListEnd(); ++it){
         LOG0("Controller data: %s\n",it->getPairingInfo(&buf));
         free(buf);
       }
@@ -1407,7 +1407,7 @@ void Span::processSerialCommand(const char *c){
 
     case '?': {    
       
-      LOG0("\n*** HomeSpan Commands ***\n\n");
+      LOG0("\n*** DomusKit Commands ***\n\n");
       LOG0("  c - print configuration info\n");
       LOG0("  s - print connection status\n");
       LOG0("  i - print summary information about the HAP Database\n");
@@ -1420,7 +1420,7 @@ void Span::processSerialCommand(const char *c){
       LOG0("  S <code> - change the HomeKit Pairing Setup Code to <code>\n");
       LOG0("  Q <id> - change the HomeKit Setup ID for QR Codes to <id>\n");
       LOG0("  O - change the OTA password\n");
-      LOG0("  A - start the HomeSpan Setup Access Point\n");
+      LOG0("  A - start the DomusKit Setup Access Point\n");
       LOG0("\n");      
       LOG0("  V - delete value settings for all saved Characteristics\n");
       LOG0("  U - unpair device by deleting all Controller data\n");
@@ -1439,10 +1439,10 @@ void Span::processSerialCommand(const char *c){
       LOG0("  L <level> - change the Log Level setting to <level>\n");
       LOG0("\n");
 
-      for(auto uCom=homeSpan.UserCommands.begin(); uCom!=homeSpan.UserCommands.end(); uCom++)      // loop over all UserCommands using an iterator
+      for(auto uCom=domusKit.UserCommands.begin(); uCom!=domusKit.UserCommands.end(); uCom++)      // loop over all UserCommands using an iterator
         LOG0("  @%c %s\n",uCom->first,uCom->second->s);
 
-      if(!homeSpan.UserCommands.empty())
+      if(!domusKit.UserCommands.empty())
         LOG0("\n");
         
       LOG0("  ? - print this list of commands\n\n");     
@@ -1532,11 +1532,11 @@ void Span::setStatus(HS_STATUS hst){
     case HS_CONFIG_MODE_ERASE_WIFI_SELECTED: statusLED->start(100); break;        // rapid flashing
     case HS_REBOOTING: statusLED->off(); break;                                   // OFF
     case HS_FACTORY_RESET: statusLED->off(); break;                               // OFF
-    case HS_AP_STARTED: homeSpan.statusLED->start(100,0.5,2,300); break;          // rapid double-blink
-    case HS_AP_CONNECTED: homeSpan.statusLED->start(300,0.5,2,400); break;        // medium double-blink
+    case HS_AP_STARTED: domusKit.statusLED->start(100,0.5,2,300); break;          // rapid double-blink
+    case HS_AP_CONNECTED: domusKit.statusLED->start(300,0.5,2,400); break;        // medium double-blink
     case HS_AP_TERMINATED: statusLED->start(100); break;                          // rapid flashing
-    case HS_OTA_STARTED: homeSpan.statusLED->start(300,0.5,3,400); break;         // medium triple-blink
-    case HS_WIFI_SCANNING: homeSpan.statusLED->start(300,0.8,3,400); break;       // long triple-blink
+    case HS_OTA_STARTED: domusKit.statusLED->start(300,0.5,3,400); break;         // medium triple-blink
+    case HS_WIFI_SCANNING: domusKit.statusLED->start(300,0.8,3,400); break;       // long triple-blink
     default: return;                                                              // ignore unknown status type - should not occur                                                             
   }
 
@@ -1576,7 +1576,7 @@ void Span::reboot(){
 
 const char* Span::statusString(HS_STATUS s){
   switch(s){
-    case HS_INITIAL_SETUP: return("HomeSpan Initializing");
+    case HS_INITIAL_SETUP: return("DomusKit Initializing");
     case HS_WIFI_NEEDED: return("WiFi Credentials Needed");
     case HS_WIFI_CONNECTING: return("WiFi Connecting");
     case HS_ETH_CONNECTING: return("Ethernet Connecting");
@@ -1683,10 +1683,10 @@ void Span::printfAttributes(int flags){
 
 boolean Span::deleteAccessory(uint32_t n){
   
-  auto it=homeSpan.Accessories.begin();
-  for(;it!=homeSpan.Accessories.end() && (*it)->aid!=n; it++);
+  auto it=domusKit.Accessories.begin();
+  for(;it!=domusKit.Accessories.end() && (*it)->aid!=n; it++);
   
-  if(it==homeSpan.Accessories.end())
+  if(it==domusKit.Accessories.end())
     return(false);
 
   delete *it;
@@ -2104,7 +2104,7 @@ boolean Span::updateDatabase(boolean updateMDNS){
   for(auto acc=Accessories.begin(); acc!=Accessories.end(); acc++){                        // identify all services with over-ridden loop() methods
     for(auto svc=(*acc)->Services.begin(); svc!=(*acc)->Services.end(); svc++){
       if((void(*)())((*svc)->*(&SpanService::loop)) != (void(*)())(&SpanService::loop))    // save pointers to services in Loops vector
-        homeSpan.Loops.push_back((*svc));
+        domusKit.Loops.push_back((*svc));
     }
   }    
 
@@ -2139,20 +2139,20 @@ list<Controller, Mallocator<Controller>>::const_iterator Span::controllerListEnd
 
 SpanAccessory::SpanAccessory(uint32_t aid){
 
-  if(!homeSpan.Accessories.empty()){
+  if(!domusKit.Accessories.empty()){
 
-    if(homeSpan.Accessories.size()==HAPClient::MAX_ACCESSORIES){
+    if(domusKit.Accessories.size()==HAPClient::MAX_ACCESSORIES){
       LOG0("\n\n*** FATAL ERROR: Can't create more than %d Accessories.  Program Halting.\n\n",HAPClient::MAX_ACCESSORIES);
       while(1);      
     }
     
-    this->aid=homeSpan.Accessories.back()->aid+1;
+    this->aid=domusKit.Accessories.back()->aid+1;
                 
   } else {
     this->aid=1;
   }
   
-  homeSpan.Accessories.push_back(this);
+  domusKit.Accessories.push_back(this);
 
   if(aid>0){                 // override with user-specified aid
     this->aid=aid;
@@ -2167,9 +2167,9 @@ SpanAccessory::~SpanAccessory(){
   while(Services.rbegin()!=Services.rend())           // delete all Services in this Accessory
     delete *Services.rbegin();                       
   
-  auto acc=std::find(homeSpan.Accessories.begin(),homeSpan.Accessories.end(),this);  // find Accessory in homeSpan vector and erase entry
-  if(acc!=homeSpan.Accessories.end())
-    homeSpan.Accessories.erase(acc);
+  auto acc=std::find(domusKit.Accessories.begin(),domusKit.Accessories.end(),this);  // find Accessory in domusKit vector and erase entry
+  if(acc!=domusKit.Accessories.end())
+    domusKit.Accessories.erase(acc);
   LOG1("Deleted Accessory AID=%lu\n",aid);
 }
 
@@ -2194,7 +2194,7 @@ void SpanAccessory::printfAttributes(int flags){
 
 SpanService::SpanService(const char *type, const char *hapName, boolean isCustom){
 
-  if(homeSpan.Accessories.empty()){
+  if(domusKit.Accessories.empty()){
     LOG0("\nFATAL ERROR!  Can't create new Service '%s' without a defined Accessory ***\n",hapName);
     LOG0("\n=== PROGRAM HALTED ===");
     while(1);
@@ -2204,9 +2204,9 @@ SpanService::SpanService(const char *type, const char *hapName, boolean isCustom
   this->hapName=hapName;
   this->isCustom=isCustom;
 
-  homeSpan.Accessories.back()->Services.push_back(this);  
-  accessory=homeSpan.Accessories.back();
-  iid=++(homeSpan.Accessories.back()->iidCount);
+  domusKit.Accessories.back()->Services.push_back(this);
+  accessory=domusKit.Accessories.back();
+  iid=++(domusKit.Accessories.back()->iidCount);
 }
 
 ///////////////////////////////
@@ -2222,18 +2222,18 @@ SpanService::~SpanService(){
       accessory->Services.erase(svc);
   }
 
-  auto loopIt=std::find(homeSpan.Loops.begin(),homeSpan.Loops.end(),this);            // search for entry in Loop vector...
-  if(loopIt!=homeSpan.Loops.end()){                                                  // ...if it exists, erase it
-    homeSpan.Loops.erase(loopIt);
+  auto loopIt=std::find(domusKit.Loops.begin(),domusKit.Loops.end(),this);            // search for entry in Loop vector...
+  if(loopIt!=domusKit.Loops.end()){                                                  // ...if it exists, erase it
+    domusKit.Loops.erase(loopIt);
     LOG1("Deleted Loop Entry\n");
   }
 
-  auto pb=homeSpan.PushButtons.begin();         // loop through PushButton vector and delete ALL PushButtons associated with this Service
-  while(pb!=homeSpan.PushButtons.end()){
+  auto pb=domusKit.PushButtons.begin();         // loop through PushButton vector and delete ALL PushButtons associated with this Service
+  while(pb!=domusKit.PushButtons.end()){
     if((*pb)->service==this){
       SpanButton *btn=*pb;
       int btnPin=btn->pin;
-      pb=homeSpan.PushButtons.erase(pb);
+      pb=domusKit.PushButtons.erase(pb);
       delete btn;
       LOG1("Deleted PushButton on Pin=%d\n",btnPin);
     } else {
@@ -2241,7 +2241,7 @@ SpanService::~SpanService(){
     }
   }
 
-  for(auto acc=homeSpan.Accessories.begin(); acc!=homeSpan.Accessories.end(); acc++){       // remove dangling cross-service links
+  for(auto acc=domusKit.Accessories.begin(); acc!=domusKit.Accessories.end(); acc++){       // remove dangling cross-service links
     for(auto s=(*acc)->Services.begin(); s!=(*acc)->Services.end(); s++){
       (*s)->linkedServices.erase(std::remove((*s)->linkedServices.begin(),(*s)->linkedServices.end(),this),(*s)->linkedServices.end());
     }
@@ -2318,23 +2318,23 @@ SpanCharacteristic::SpanCharacteristic(HapChar *hapChar, boolean isCustom){
   this->isCustom=isCustom;
   this->hapChar=hapChar;
 
-  if(homeSpan.Accessories.empty() || homeSpan.Accessories.back()->Services.empty()){
+  if(domusKit.Accessories.empty() || domusKit.Accessories.back()->Services.empty()){
     LOG0("\nFATAL ERROR!  Can't create new Characteristic '%s' without a defined Service ***\n",hapName);
     LOG0("\n=== PROGRAM HALTED ===");
     while(1);
   }
 
-  homeSpan.Accessories.back()->Services.back()->Characteristics.push_back(this);  
-  iid=++(homeSpan.Accessories.back()->iidCount);
-  service=homeSpan.Accessories.back()->Services.back();
-  aid=homeSpan.Accessories.back()->aid;
+  domusKit.Accessories.back()->Services.back()->Characteristics.push_back(this);
+  iid=++(domusKit.Accessories.back()->iidCount);
+  service=domusKit.Accessories.back()->Services.back();
+  aid=domusKit.Accessories.back()->aid;
 }
 
 ///////////////////////////////
 
 SpanCharacteristic::~SpanCharacteristic(){
 
-  homeSpan.Notifications.erase(std::remove_if(homeSpan.Notifications.begin(),homeSpan.Notifications.end(),[this](const SpanBuf &sb){return(sb.characteristic==this);}),homeSpan.Notifications.end());
+  domusKit.Notifications.erase(std::remove_if(domusKit.Notifications.begin(),domusKit.Notifications.end(),[this](const SpanBuf &sb){return(sb.characteristic==this);}),domusKit.Notifications.end());
 
   if(service){
     auto chr=std::find(service->Characteristics.begin(),service->Characteristics.end(),this);  // find Characteristic in containing Service vector and erase entry
@@ -2548,7 +2548,7 @@ void SpanCharacteristic::setValCheck(){
 void SpanCharacteristic::setValFinish(boolean notify){
 
   uvSet(newValue,value);     
-  updateTime=homeSpan.snapTime;
+  updateTime=domusKit.snapTime;
 
   if(notify){
     if((perms&EV) && (updateFlag!=2)){        // only broadcast notification if EV permission is set AND update is NOT being done in context of write-response    
@@ -2556,12 +2556,12 @@ void SpanCharacteristic::setValFinish(boolean notify){
       sb.characteristic=this;                 // set characteristic          
       sb.status=StatusCode::OK;               // set status
       sb.val=(char *)"";                      // set dummy static "val" so that printfNotify knows to consider this "update"
-      homeSpan.Notifications.push_back(sb);   // store SpanBuf in Notifications vector
+      domusKit.Notifications.push_back(sb);   // store SpanBuf in Notifications vector
     }
 
     if(nvsKey){
-      nvs_set_str(homeSpan.charNVS,nvsKey,value.STRING);    // store data
-      nvs_commit(homeSpan.charNVS);
+      nvs_set_str(domusKit.charNVS,nvsKey,value.STRING);    // store data
+      nvs_commit(domusKit.charNVS);
     }
   }      
 }
@@ -2630,7 +2630,7 @@ void SpanCharacteristic::printfAttributes(int flags){
   if(flags&GET_AID)
     hapOut << ",\"aid\":" << aid;
 
-  HAPClient *hc=(homeSpan.currentClient!=homeSpan.hapList.end())?&(*(homeSpan.currentClient)):NULL;
+  HAPClient *hc=(domusKit.currentClient!=domusKit.hapList.end())?&(*(domusKit.currentClient)):NULL;
   
   if(flags&GET_EV)
     hapOut << ",\"ev\":" << ((hc && evList.has(hc))?"true":"false");
@@ -2659,8 +2659,8 @@ StatusCode SpanCharacteristic::loadUpdate(char *val, char *ev, boolean wr){
       return(StatusCode::NotifyNotAllowed);
       
     LOG1("Notification Request for aid=%lu iid=%lu: %s\n",aid,iid,evFlag?"true":"false");
-    if(homeSpan.currentClient!=homeSpan.hapList.end()){
-      HAPClient *hc=&(*(homeSpan.currentClient));
+    if(domusKit.currentClient!=domusKit.hapList.end()){
+      HAPClient *hc=&(*(domusKit.currentClient));
       if(evFlag)
         evList.add(hc);
       else
@@ -2750,7 +2750,7 @@ StatusCode SpanCharacteristic::loadUpdate(char *val, char *ev, boolean wr){
   } // switch
 
   updateFlag=1+wr;                // set flag to 1 if successful update or 2 if successful AND write-response flag is set
-  updateTime=homeSpan.snapTime;
+  updateTime=domusKit.snapTime;
   return(StatusCode::TBD);
 }
 
@@ -2758,7 +2758,7 @@ StatusCode SpanCharacteristic::loadUpdate(char *val, char *ev, boolean wr){
 
 unsigned long SpanCharacteristic::timeVal(){
   
-  return(homeSpan.snapTime-updateTime);
+  return(domusKit.snapTime-updateTime);
 }
 
 ///////////////////////////////
@@ -2908,7 +2908,7 @@ void SpanCharacteristic::EVLIST::remove(HAPClient *hc){
 
 SpanButton::SpanButton(int pin, uint16_t longTime, uint16_t singleTime, uint16_t doubleTime, triggerType_t triggerType) : PushButton(pin, triggerType){
 
-  if(homeSpan.Accessories.empty() || homeSpan.Accessories.back()->Services.empty()){
+  if(domusKit.Accessories.empty() || domusKit.Accessories.back()->Services.empty()){
     if(buttonType==HS_BUTTON)
       LOG0("\nFATAL ERROR!  Can't create new SpanButton(%d,%u,%u,%u) without a defined Service ***\n",pin,longTime,singleTime,doubleTime);
     else
@@ -2921,9 +2921,9 @@ SpanButton::SpanButton(int pin, uint16_t longTime, uint16_t singleTime, uint16_t
   this->longTime=longTime;
   this->singleTime=singleTime;
   this->doubleTime=doubleTime;
-  service=homeSpan.Accessories.back()->Services.back();
+  service=domusKit.Accessories.back()->Services.back();
 
-  homeSpan.PushButtons.push_back(this);
+  domusKit.PushButtons.push_back(this);
 }
 
 ///////////////////////////////
@@ -2943,7 +2943,7 @@ SpanUserCommand::SpanUserCommand(char c, const char *s, std::function<void(const
   this->s=s;
   userFunction1=f;
    
-  homeSpan.UserCommands[c]=this;
+  domusKit.UserCommands[c]=this;
 }
 
 ///////////////////////////////
@@ -2953,7 +2953,7 @@ SpanUserCommand::SpanUserCommand(char c, const char *s, void (*f)(const char *, 
   userFunction2=f;
   userArg=arg;
    
-  homeSpan.UserCommands[c]=this;
+  domusKit.UserCommands[c]=this;
 }
 
 ///////////////////////////////
@@ -3085,7 +3085,7 @@ void SpanWebLog::vLog(boolean sysMsg, const char *fmt, va_list ap){
     log[index].message=(char *)hs_realloc(log[index].message, strlen(buf) + 1);
     strcpy(log[index].message, buf);
     
-    snprintf(log[index].clientIP,sizeof(log[index].clientIP),"%s",homeSpan.lastClientIP.c_str());
+    snprintf(log[index].clientIP,sizeof(log[index].clientIP),"%s",domusKit.lastClientIP.c_str());
     nEntries++;
   }
 
@@ -3125,7 +3125,7 @@ int SpanOTA::setPassword(const char *pwd){
 
   if(x==hashSize+2 && y==0){
     for(int i=0;i<=hashSize;i++)
-      homeSpan.spanOTA.otaPwd[i]=tolower(pwd[i+2]);
+      domusKit.spanOTA.otaPwd[i]=tolower(pwd[i+2]);
     return(0);
   }
 
@@ -3138,7 +3138,7 @@ int SpanOTA::setPassword(const char *pwd){
   otaPwdHash.begin();
   otaPwdHash.add(pwd);
   otaPwdHash.calculate();
-  otaPwdHash.getChars(homeSpan.spanOTA.otaPwd);  
+  otaPwdHash.getChars(domusKit.spanOTA.otaPwd);
   return(0);
 }
 
@@ -3154,23 +3154,23 @@ void SpanOTA::start(){
   }
 
   otaPercent=0;
-  homeSpan.setStatus(HS_OTA_STARTED);
+  domusKit.setStatus(HS_OTA_STARTED);
 }
 
 ///////////////////////////////
 
 void SpanOTA::end(){
-  nvs_set_u8(homeSpan.otaNVS,"OTA_REQUIRED",safeLoad);
-  nvs_commit(homeSpan.otaNVS);
+  nvs_set_u8(domusKit.otaNVS,"OTA_REQUIRED",safeLoad);
+  nvs_commit(domusKit.otaNVS);
   LOG0(" DONE!  Rebooting...\n");
-  homeSpan.reboot();
+  domusKit.reboot();
 }
 
 ///////////////////////////////
 
 void SpanOTA::progress(uint32_t progress, uint32_t total){
 
-  homeSpan.resetWatchdog();
+  domusKit.resetWatchdog();
 
   if(total==0)
     return;
@@ -3188,7 +3188,7 @@ void SpanOTA::progress(uint32_t progress, uint32_t total){
       Update.abort();
       return;
     }
-    LOG0("Checking for HomeSpan Magic Cookie: %s..",spanPartition.magicCookie);
+    LOG0("Checking for DomusKit Magic Cookie: %s..",spanPartition.magicCookie);
     if(strncmp(newSpanPartition.magicCookie,spanPartition.magicCookie,sizeof(spanPartition.magicCookie))){
       LOG0("  *** NOT FOUND!  ABORTING\n");
       Update.abort();
@@ -3205,7 +3205,7 @@ void SpanOTA::error(ota_error_t err){
     else if (err == OTA_CONNECT_ERROR) LOG0("Connect Failed\n\n");
     else if (err == OTA_RECEIVE_ERROR) LOG0("Receive Failed\n\n");
     else if (err == OTA_END_ERROR) LOG0("End Failed\n\n");
-  homeSpan.resetStatus();
+  domusKit.resetStatus();
   otaPercent=0;
 }
 

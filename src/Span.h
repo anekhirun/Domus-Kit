@@ -52,7 +52,7 @@ namespace Service {
 
   SERVICES_GROUP // Mandatory Services
   
-  CREATE_SERV(AccessoryInformation,3E)  // Required Identification Information.  For each Accessory in a HomeSpan device this must be included as the first Service.
+  CREATE_SERV(AccessoryInformation,3E)  // Required Identification Information.  For each Accessory in a DomusKit device this must be included as the first Service.
     REQ(Identify);
     REQ(Name);
     OPT(FirmwareRevision);
@@ -479,7 +479,7 @@ namespace Service {
 
 namespace Characteristic {
   
-  CREATE_CHAR(UINT32_t,AccessoryFlags,1,1,1);   // not applicable for HomeSpan
+  CREATE_CHAR(UINT32_t,AccessoryFlags,1,1,1);   // not applicable for DomusKit
   CREATE_CHAR(UINT8_t,Active,0,0,1,INACTIVE,ACTIVE);  // indicates if the Service is active/on
   CREATE_CHAR(UINT32_t,ActiveIdentifier,0,0,255);     // numerical Identifier of the <b>InputSource</b> selected in the Home App.
   CREATE_CHAR(UINT8_t,AirQuality,0,0,5,UNKNOWN,EXCELLENT,GOOD,FAIR,INFERIOR,POOR);   // a subjective description
@@ -521,7 +521,7 @@ namespace Characteristic {
   CREATE_CHAR(FLOAT_t,HeatingThresholdTemperature,16,0,25); // heating turns on when temperature (in Celsius) falls below this threshold
   CREATE_CHAR(BOOL_t,HoldPosition,false,0,1);  // deprecated
   CREATE_CHAR(FLOAT_t,Hue,0,0,360);  // color (in degrees) from red (0) to green (120) to blue (240) and back to red (360)
-  CREATE_CHAR(BOOL_t,Identify,1,1,1,RUN_ID=1);  // triggers an update when HomeKit wants HomeSpan to run its identification routine for an Accessory
+  CREATE_CHAR(BOOL_t,Identify,1,1,1,RUN_ID=1);  // triggers an update when HomeKit wants DomusKit to run its identification routine for an Accessory
   CREATE_CHAR(UINT32_t,Identifier,0,0,255); // numerical Identifer of the <b>InputSource</b>.
   CREATE_CHAR(UINT8_t,InputDeviceType,0,0,6); // not used
   CREATE_CHAR(UINT8_t,InputSourceType,0,0,10);  // not used
@@ -531,8 +531,8 @@ namespace Characteristic {
   CREATE_CHAR(UINT8_t,LockCurrentState,0,0,3,UNLOCKED,LOCKED,JAMMED,UNKNOWN);  // indicates state of a lock
   CREATE_CHAR(UINT8_t,LockPhysicalControls,0,0,1,CONTROL_LOCK_DISABLED,CONTROL_LOCK_ENABLED);  // indicates if local control lock is enabled
   CREATE_CHAR(UINT8_t,LockTargetState,0,0,1,UNLOCK,LOCK);   // indicates desired state of lock
-  CREATE_CHAR(STRING_t,Manufacturer,"HomeSpan",NULL,NULL);  // any string - informational only
-  CREATE_CHAR(STRING_t,Model,"HomeSpan-ESP32",NULL,NULL);  // any string - informational only
+  CREATE_CHAR(STRING_t,Manufacturer,"DomusKit",NULL,NULL);  // any string - informational only
+  CREATE_CHAR(STRING_t,Model,"DomusKit-ESP32",NULL,NULL);  // any string - informational only
   CREATE_CHAR(BOOL_t,MotionDetected,0,0,1,NOT_DETECTED,DETECTED);  // indicates if motion is detected
   CREATE_CHAR(BOOL_t,Mute,0,0,1,OFF,ON); // triggers an update when the mute icon is pressed in the Remote Control widget on an iPhone
   CREATE_CHAR(STRING_t,Name,"unnamed",NULL,NULL); // default display name of the Accessory
