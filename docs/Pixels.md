@@ -22,6 +22,7 @@ Creating an instance of this **class** configures the specified *pin* to output 
     * for *4-color* devices (e.g. an RGB LED plus a White LED), *pixelType* should be set to the characters "RGBW" in whatever order required by your device
     * for *5-color* devices (e.g. an RGB LED plus separate Warm-White and Cool-White LEDs), *pixelType* should be set to the characters "RGBWC" in whatever order required by your device
     * for *2-color* devices (e.g. Warm-White and Cool-White LEDs only), *pixelType* should be set to the characters "WC-" in whatever order required by your device, where "-" represents a dummy byte since manufacturers of warm-white/cool-white LED strips generally use 3-channel device drivers (designed to operate RGB LEDs) but only connect 2 of the channels, say (Red and Green) to the Warm-White and Cool-White LEDs, leaving a third channel (in this example Blue), unconnected.
+    * for devices with 3 to 8 bytes per pixel (including 6-byte devices such as the FW1906), use `R`, `G`, `B`, `W`, `C` or channel indexes `0`–`4` in the required order, and use `'X'` or `'-'` as padding bytes for unused channels; for example, `"GRBCWX"` specifies a 6-byte pixel layout for an FW1906 IC
   * example: `Pixel myDevice(26, "WBRG");` creates a 4-color RGBW device attached to pin 26 where the colors are transmitted in the order white, blue, red, green
   * note that *pixelType* is optional.  If left unspecified, the default value is "GRB"
 

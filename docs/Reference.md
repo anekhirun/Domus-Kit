@@ -283,6 +283,17 @@ The following **optional** `homeSpan` methods enable additional features and pro
   * this method operated silently unless *s* contains an invalid code, in which case a fatal error will be reported to the Serial Monitor, the code will *not* be saved, and the sketch will be HALTED
   * :warning: SECURTY WARNING: Hardcoding a device's Pairing Code into your sketch is considered a security risk and is **not** recommended.  Instead, use one of the more secure methods provided by HomeSpan, such as typing 'S \<code\>' from the CLI, or launching HomeSpan's Access Point, to set your Pairing Code without hardcoding it into your sketch
 
+* `Span& setAdditionalPairing(boolean enable=true, uint32_t timeoutSec=0, boolean closeOnPair=true)`
+  * opens or closes an optional additional Pair-Setup window on an already-paired device, allowing another Admin Controller to be added for multi-admin commissioning
+  * *enable* - `true` opens the window; `false` closes it immediately
+  * *timeoutSec* - if greater than 0, the window automatically closes after this many seconds; 0 (default) means no timeout
+  * *closeOnPair* - if `true` (default), the window closes automatically after the next successful pairing; if `false`, it remains open (until timeout or closed manually)
+  * updates the HAP MDNS Status Flag (`sf`) so the accessory advertises that it is pairable while the window is open
+
+* `boolean getAdditionalPairing()`
+  * returns `true` if the additional Pair-Setup window is currently open, or `false` otherwise
+  * if a timeout was configured and has elapsed, the window is automatically closed (and MDNS updated) before returning `false`
+
 * `Span& setSketchVersion(const char *sVer)`
   * sets the version of a HomeSpan sketch to *sVer*, which can be any arbitrary character string
   * if unspecified, HomeSpan uses "n/a" as the default version text
@@ -311,8 +322,9 @@ The following **optional** `homeSpan` methods enable additional features and pro
 * `Span& setTimeServerTimeout(uint32_t tSec)`
   * changes the default 120-second timeout period HomeSpan uses when `enableWebLog()` tries set the device clock from an internet time server to *tSec* seconds
  
-* `Span& setWebLogCSS(const char *css)`
+* `Span& setWebLogCSS(const char *css, boolean isURI=false)`
   * sets the format of the HomeSpan Web Log to the custom style sheet specified by *css*
+  * if *isURI* is `true`, *css* is treated as the URL of an external style sheet and HomeSpan emits a `<link rel="stylesheet" href="...">` element instead of an inline `<style>` block (useful for strict CSP deployments); when `false` (default), *css* is embedded inline
   * see [Message Logging](Logging.md) for details on how to construct *css*
  
 * `Span& setWebLogFavicon(const char *faviconURL)`
@@ -333,6 +345,11 @@ The following **optional** `homeSpan` methods enable additional features and pro
    *  if user-defined data is not needed, set *userData* to NULL
    * to avoid creating a single large text buffer, HomeSpan splits the HTML for the Web Log into chunks of 1024 bytes and repeatedly calls *f()* until all the HTML has been streamed; HomeSpan then makes a final call to *f()* with *htmlBuf* set to NULL indicating to the user that the end of the HTML text has been reached
    * this command is primarily used to redirect Web Log pages to a user-defined process for alternative handling, display, or transmission
+   * see [Message Logging](Logging.md) for more details
+
+* `void getWebLogJSON(void (*f)(const char *jsonBuf, void *args), void *userData)`
+   * streams the current Web Log and diagnostics data as JSON text to the user-defined function *f()* using the same chunked callback convention as `getWebLog()` (final call has *jsonBuf* set to NULL)
+   * requesting the Web Log URL with the query parameter `format=json` over HTTP (e.g. `/status?format=json`) returns the same JSON response directly
    * see [Message Logging](Logging.md) for more details
 
 * `void assumeTimeAcquired()`

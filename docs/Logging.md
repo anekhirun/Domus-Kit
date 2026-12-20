@@ -88,6 +88,8 @@ homeSpan.setWebLogCSS(".body {background-color:lightyellow;}"
  
 Note that HomeSpan outputs the full content of the Web Log HTML, including whatever CSS you may have specified above, to the Serial Monitor whenever the Log Level is set to 1 or greater.  Reviewing this output can be helpful when creating your own CSS.
 
+If your deployment uses a strict Content Security Policy (CSP) that disallows inline styles, you can instead reference an external style sheet by calling `homeSpan.setWebLogCSS(const char *css, boolean isURI)` with *isURI* set to `true` and *css* set to the URL of the style sheet.  In this mode HomeSpan omits the inline `<style>` block and emits a `<link rel="stylesheet" href="...">` element instead (escaping the URI for HTML).  Pass *isURI* as `false` (the default) to continue using inline CSS.
+
 ### Adding User-Defined Data and/or Custom HTML
 
 Homespan provides a hook into the text used to generate the Web Log that you can extend to add your own data to the **initial table** as well as more generally add any custom HTML.
@@ -121,6 +123,12 @@ For a version of the logo on a transparent background, set *faviconURL* to:
 
 Note that if you create your own PNG-formatted favicon and host it on your own GitHub repository, make sure to set the *faviconURL* to the link pointing to the "raw" image (e.g. https:://raw.githubusercontent.com/...), **not** the link pointing to the GitHub-wrapped image (e.g. http:://github.com/...)
 
+
+### Accessing Web Log Data as JSON
+
+In addition to the HTML page, HomeSpan can serve the current Web Log and device diagnostics as JSON by appending the query parameter `format=json` to the Web Log URL (for example, *http<nolink>://homespan-4e8eb8504e59.local/status?format=json*).  The response is a single JSON object containing device, network, pairing, heap, and log-entry fields suitable for dashboards or automated monitoring.
+
+The same JSON text can be generated inside your sketch with `homeSpan.getWebLogJSON(void (*f)(const char *jsonText, void *data), void *userData)`, which streams the JSON in chunks to *f()* exactly like `getWebLog()`, and finally calls *f()* with *jsonText* set to NULL.
 
 ### Accessing Web Log HTML from within your sketch
 
