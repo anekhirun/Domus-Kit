@@ -43,6 +43,9 @@
 
 char *Utils::readSerial(char *c, int max){
 
+  if(c==NULL || max<=0)
+    return(c);
+
   if(homeSpan.getSerialInputDisable()){
     c[0]='\0';
     return(c);
@@ -59,15 +62,15 @@ char *Utils::readSerial(char *c, int max){
     buf=Serial.read();
     
     if(buf=='\n'){         // exit upon newline
-      if(i>0)              // characters have been typed
-        c[i]='\0';            // replace newline with string terminator
+      if(i>0)
+        c[i]='\0';          // add string terminator
       return(c);           // return updated string
     }
 
     if(buf!='\r'){         // save any character except carriage return
-      c[i]=buf;               // store new character    
-      if(i<max)               // do not store more than max characters (excluding string terminator)
-        i++;
+      if(i<max){               // do not store more than max characters (excluding string terminator)
+        c[i++]=buf;               // store new character
+      }
     }
   
   } // while(1)
@@ -128,6 +131,60 @@ const char *Utils::resetReason(){
     default: break;
   }
   return "Unknown Reset Code";    
+}
+
+//////////////////////////////////////
+
+String Utils::escapeHTML(const char *s){
+
+  if(s==NULL)
+    return("");
+
+  String out;
+  for(;*s;s++){
+    switch(*s){
+      case '&':  out+="&amp;";  break;
+      case '<':  out+="&lt;";   break;
+      case '>':  out+="&gt;";   break;
+      case '"':  out+="&quot;"; break;
+      case '\'': out+="&#39;";  break;
+      default:   out+=(*s);     break;
+    }
+  }
+  return(out);
+}
+
+//////////////////////////////////////
+
+String Utils::escapeJSONString(const char *s){
+
+  if(s==NULL)
+    return("");
+
+  static const char hex[]="0123456789ABCDEF";
+  String out;
+  for(;*s;s++){
+    unsigned char c=(unsigned char)*s;
+    switch(c){
+      case '"':  out+="\\\""; break;
+      case '\\': out+="\\\\"; break;
+      case '\b': out+="\\b";  break;
+      case '\f': out+="\\f";  break;
+      case '\n': out+="\\n";  break;
+      case '\r': out+="\\r";  break;
+      case '\t': out+="\\t";  break;
+      default:
+        if(c<0x20){
+          out+="\\u00";
+          out+=hex[(c>>4)&0x0F];
+          out+=hex[c&0x0F];
+        } else {
+          out+=(char)c;
+        }
+        break;
+    }
+  }
+  return(out);
 }
 
 ////////////////////////////////
@@ -366,6 +423,7 @@ void hsWatchdogTimer::disable(){
   if(wdtHandle)
     esp_task_wdt_delete_user(wdtHandle);  
   wdtHandle=NULL;    
+  nSeconds=0;
 
   ESP_LOGI(WATCHDOG_TAG,"Disabled");
 } 

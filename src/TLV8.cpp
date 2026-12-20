@@ -31,7 +31,7 @@
 
 tlv8_t::tlv8_t(uint8_t tag, size_t len, const uint8_t* val) : tag{tag}, len{len} {       
   if(len>0){
-    this->val=std::unique_ptr<uint8_t>((uint8_t *)HS_MALLOC(len));
+    this->val=std::unique_ptr<uint8_t, FreeDeleter>((uint8_t *)hs_malloc(len));
     if(val!=NULL)
       memcpy((this->val).get(),val,len);      
   }
@@ -42,8 +42,8 @@ tlv8_t::tlv8_t(uint8_t tag, size_t len, const uint8_t* val) : tag{tag}, len{len}
 void tlv8_t::update(size_t addLen, const uint8_t *addVal){
   if(addLen>0){
     uint8_t *p=val.release();
-    p=(uint8_t *)HS_REALLOC(p,len+addLen);
-    val=std::unique_ptr<uint8_t>(p);
+    p=(uint8_t *)hs_realloc(p,len+addLen);
+    val=std::unique_ptr<uint8_t, FreeDeleter>(p);
     if(addVal!=NULL)
       memcpy(p+len,addVal,addLen);
     len+=addLen;        

@@ -41,6 +41,35 @@
 #define ps_new(X) new X
 #endif
 
+inline void *hs_malloc(size_t size){
+  void *p=HS_MALLOC(size);
+  if(p==NULL && size>0){
+    Serial.printf("\n\n*** FATAL ERROR: Requested allocation of %zu bytes failed.  Program Halting.\n\n",size);
+    while(1);
+  }
+  return(p);
+}
+
+inline void *hs_calloc(size_t n, size_t size){
+  void *p=HS_CALLOC(n,size);
+  if(p==NULL && n*size>0){
+    Serial.printf("\n\n*** FATAL ERROR: Requested allocation of %zu bytes failed.  Program Halting.\n\n",n*size);
+    while(1);
+  }
+  return(p);
+}
+
+inline void *hs_realloc(void *p, size_t size){
+  void *q=HS_REALLOC(p,size);
+  if(q==NULL && size>0){
+    Serial.printf("\n\n*** FATAL ERROR: Requested allocation of %zu bytes failed.  Program Halting.\n\n",size);
+    while(1);
+  }
+  return(q);
+}
+
+#define HS_NEW_DELETE void *operator new(size_t size){return(hs_malloc(size));} void operator delete(void *p){free(p);}
+
 template <class T>
 struct Mallocator {
   typedef T value_type;
@@ -49,7 +78,7 @@ struct Mallocator {
   [[nodiscard]] T* allocate(std::size_t n) {
     auto p = static_cast<T*>(HS_MALLOC(n*sizeof(T)));
     if(p==NULL){
-      Serial.printf("\n\n*** FATAL ERROR: Requested allocation of %d bytes failed.  Program Halting.\n\n",n*sizeof(T));
+      Serial.printf("\n\n*** FATAL ERROR: Requested allocation of %zu bytes failed.  Program Halting.\n\n",n*sizeof(T));
       while(1);
     }
     return p;

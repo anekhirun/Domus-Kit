@@ -43,9 +43,18 @@ void Network_HS::scan(){
   homeSpan.setStatus(HS_WIFI_SCANNING);
   int n=WiFi.scanNetworks();
 
-  free(ssidList);
-  ssidList=(char **)HS_CALLOC(n,sizeof(char *));
+  if(ssidList){
+    for(int j=0;j<numSSID;j++)
+      free(ssidList[j]);
+    free(ssidList);
+  }
+  ssidList=NULL;
   numSSID=0;
+
+  if(n<=0)
+    return;
+
+  ssidList=(char **)hs_calloc(n,sizeof(char *));
 
   for(int i=0;i<n;i++){
     boolean found=false;
@@ -54,7 +63,7 @@ void Network_HS::scan(){
         found=true;
     }
     if(!found){
-      ssidList[numSSID]=(char *)HS_CALLOC(WiFi.SSID(i).length()+1,sizeof(char));
+      ssidList[numSSID]=(char *)hs_calloc(WiFi.SSID(i).length()+1,sizeof(char));
       sprintf(ssidList[numSSID],"%s",WiFi.SSID(i).c_str());
       numSSID++;
     }
@@ -106,6 +115,8 @@ boolean Network_HS::allowedCode(char *s){
 ///////////////////////////////
 
 void Network_HS::apConfigure(){
+
+  setupCode[0]='\0';
 
   LOG0("*** Starting Access Point: %s / %s\n",apSSID,apPassword);
           
@@ -212,9 +223,20 @@ void Network_HS::apConfigure(){
       uint8_t *content=(uint8_t *)p+4;                  // byte pointer to start of optional HTTP Content
       int cLen=0;                                       // length of optional HTTP Content
 
-      if((p=strstr(body,"Content-Length: ")))           // Content-Length is specified
-        cLen=atoi(p+16);
-      if(nBytes!=strlen(body)+4+cLen){
+      if((p=strcasestr(body,"Content-Length:"))){       // Content-Length is specified
+        p+=15;
+        while(*p==' ' || *p=='\t')
+          p++;
+        char *endPtr;
+        long val=strtol(p,&endPtr,10);
+        if(endPtr==p || val<0 || val>MAX_HTTP){
+          badRequestError();
+          LOG0("\n*** ERROR:  Malformed HTTP request (invalid Content-Length)\n\n");
+          continue;
+        }
+        cLen=(int)val;
+      }
+      if((size_t)nBytes!=strlen(body)+4+(size_t)cLen){
         badRequestError();
         LOG0("\n*** ERROR:  Malformed HTTP request (Content-Length plus Body Length does not equal total number of bytes read)\n\n");
         continue;        
@@ -271,7 +293,7 @@ void Network_HS::processRequest(char *body, char *formData){
 
     messageHead+= "<meta http-equiv = \"refresh\" content = \"" + String(homeSpan.wifiTimeCounter/1000) + "; url = /wifi-status\" />";
 
-    messageBody+= "<p>Initiating WiFi connection to:</p><p><b>" + String(wifiData.ssid) + "</b></p>"
+    messageBody+= "<p>Initiating WiFi connection to:</p><p><b>" + escapeHTML(wifiData.ssid) + "</b></p>"
                   "<p>(waiting " + String((homeSpan.wifiTimeCounter++)/1000) + " seconds to check for response)</p>";
                   
     WiFi.begin(wifiData.ssid,wifiData.pwd);              
@@ -279,16 +301,31 @@ void Network_HS::processRequest(char *body, char *formData){
   } else
 
   if(!strncmp(body,"POST /save ",11)){                                    // GET SAVE
-    getFormValue(formData,"code",setupCode,8);
+    char codeBuf[32];
+    int codeLen=getFormValue(formData,"code",codeBuf,sizeof(codeBuf)-1);
+    boolean codeOK=true;
 
-    if(allowedCode(setupCode)){
+    setupCode[0]='\0';
+    if(codeLen>0){
+      codeOK=(codeLen==8);
+      for(int i=0;i<codeLen && codeOK;i++){
+        if(!isdigit((unsigned char)codeBuf[i]))
+          codeOK=false;
+      }
+      if(codeOK && !allowedCode(codeBuf))
+        codeOK=false;
+      if(codeOK)
+        strcpy(setupCode,codeBuf);
+    }
+
+    if(codeOK){
       messageBody+= "<p><b>Settings saved!</b></p><p>Restarting HomeSpan.</p><p>Closing window...</p>";
       alarmTimeOut=millis()+2000;
       apStatus=1;
       
     } else {
     messageHead+= "<meta http-equiv = \"refresh\" content = \"4; url = /wifi-status\" />";
-    messageBody+= "<p><b>Disallowed Setup Code - too simple!</b></p><p>Returning to configuration page...</p>";      
+    messageBody+= "<p><b>Invalid or Disallowed Setup Code!</b></p><p>Returning to configuration page...</p>";
     }
     
   } else
@@ -306,7 +343,7 @@ void Network_HS::processRequest(char *body, char *formData){
 
     if(WiFi.status()!=WL_CONNECTED){
       messageHead+= "<meta http-equiv = \"refresh\" content = \"" + String(homeSpan.wifiTimeCounter/1000) + "; url = /wifi-status\" />";
-      messageBody+= "<p>Re-initiating connection to:</p><p><b>" + String(wifiData.ssid) + "</b></p>";
+      messageBody+= "<p>Re-initiating connection to:</p><p><b>" + escapeHTML(wifiData.ssid) + "</b></p>";
       messageBody+= "<p>(waiting " + String((homeSpan.wifiTimeCounter++)/1000) + " seconds to check for response)</p>";
       messageBody+= "<p>Access Point termination in " + String((alarmTimeOut-millis())/1000) + " seconds.</p>";
       messageBody+= "<center><button onclick=\"document.location='/hotspot-detect.html'\">Cancel</button></center>";
@@ -316,7 +353,7 @@ void Network_HS::processRequest(char *body, char *formData){
 
       homeSpan.setStatus(HS_AP_CONNECTED);
           
-      messageBody+= "<p>SUCCESS! Connected to:</p><p><b>" + String(wifiData.ssid) + "</b></p>";
+      messageBody+= "<p>SUCCESS! Connected to:</p><p><b>" + escapeHTML(wifiData.ssid) + "</b></p>";
       messageBody+= "<p>You may enter new 8-digit Setup Code below, or leave blank to retain existing code.</p>";
 
       messageBody+= "<form action=\"/save\" method=\"post\">"
@@ -344,7 +381,7 @@ void Network_HS::processRequest(char *body, char *formData){
                     "<datalist id=\"network\">";
 
     for(int i=0;i<numSSID;i++)
-      messageBody+=   "<option value=\"" + String(ssidList[i]) + "\">" + String(ssidList[i]) + "</option>";  
+      messageBody+=   "<option value=\"" + escapeHTML(ssidList[i]) + "\">" + escapeHTML(ssidList[i]) + "</option>";
     
     messageBody+=   "</datalist><br><br>"
                     "<label for=\"pwd\">WiFi Password:</label>"
@@ -380,33 +417,50 @@ void Network_HS::processRequest(char *body, char *formData){
 
 int Network_HS::getFormValue(const char *formData, const char *tag, char *value, int maxSize){
 
-  char *s=strcasestr(formData,tag); // find start of tag
-  
-  if(!s)                            // if not found, return -1
+  if(value && maxSize>=0)
+    value[0]='\0';
+
+  if(!formData || !tag || !value || maxSize<=0 || !*tag)
     return(-1);
 
-  char *v=index(s,'=');             // find '='
+  size_t tagLen=strlen(tag);
+  const char *p=formData;
 
-  if(!v)                            // if not found, return -1 (this should not happen)
-    return(-1);
+  while(p && *p){
+    const char *eq=strchr(p,'=');
 
-  v++;                              // point to beginning of value 
-  int len=0;                        // track length of value
-  
-  while(*v!='\0' && *v!='&' && len<maxSize){      // copy the value until null, '&', or maxSize is reached
-    if(*v=='%'){                                  // this is an escaped character of form %XX
-      v++;
-      sscanf(v,"%2x",(unsigned int *)value++);
-      v+=2;
-    } else {
-      *value++=(*v=='+'?' ':*v);                  // HTML Forms use '+' for spaces (and '+' signs are escaped)
-      v++;
+    if(eq && (size_t)(eq-p)==tagLen && !strncasecmp(p,tag,tagLen)){
+      const char *v=eq+1;                         // point to beginning of value
+      int len=0;                                  // track length of value
+
+      while(*v!='\0' && *v!='&' && len<maxSize){  // copy the value until null, '&', or maxSize is reached
+        if(*v=='%'){                              // this is an escaped character of form %XX
+          if(isxdigit((unsigned char)v[1]) && isxdigit((unsigned char)v[2])){
+            unsigned int hexVal=0;
+            sscanf(v+1,"%2x",&hexVal);
+            *value++=(char)hexVal;
+            v+=3;
+          } else {
+            *value++='%';
+            v++;
+          }
+        } else {
+          *value++=(*v=='+'?' ':*v);              // HTML Forms use '+' for spaces (and '+' signs are escaped)
+          v++;
+        }
+        len++;
+      }
+
+      *value='\0';                    // add terminating null
+      return(len);
     }
-    len++;
+
+    p=strchr(p,'&');                  // advance to start of next parameter
+    if(p)
+      p++;
   }
 
-  *value='\0';                      // add terminating null
-  return(len);
+  return(-1);
   
 }
 

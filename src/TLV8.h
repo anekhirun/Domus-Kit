@@ -38,9 +38,11 @@ class tlv8_t {
   
   private:
   
+  struct FreeDeleter { void operator()(uint8_t *p) const { free(p); } };
+
   uint8_t tag;
   size_t len;
-  std::unique_ptr<uint8_t> val;
+  std::unique_ptr<uint8_t, FreeDeleter> val;
 
   public:
  
@@ -69,10 +71,10 @@ class tlv8_t {
   }
 
   template<class T=uint32_t> T getVal() const {
-    T iVal=0;
-    for(int i=0;i<len;i++)
-      iVal|=static_cast<T>(val.get()[i])<<(i*8);
-    return(iVal);
+    uint64_t uVal=0;
+    for(size_t i=0;i<len && i<sizeof(T);i++)
+      uVal|=static_cast<uint64_t>(val.get()[i])<<(i*8);
+    return(static_cast<T>(uVal));
   }
   
 };

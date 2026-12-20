@@ -40,6 +40,8 @@ char *readSerial(char *c, int max);   // read serial port into 'c' until <newlin
 String mask(char *c, int n);          // simply utility that creates a String from 'c' with all except the first and last 'n' characters replaced by '*'
 char *stripBackslash(char *c);        // strips backslashes out of c (Apple unecessesarily "escapes" forward slashes in JSON)
 const char *resetReason();            // returns literal string description of esp_reset_reason()
+String escapeHTML(const char *s);     // escapes &, <, >, ", ' into HTML entities
+String escapeJSONString(const char *s); // escapes a string for embedding in JSON (without surrounding quotes)
 }
 
 /////////////////////////////////////////////////
@@ -59,7 +61,7 @@ class TempBuffer {
   TempBuffer(size_t _nElements=1) : nElements(_nElements) {
     buf=(bufType *)HS_MALLOC(nElements*sizeof(bufType));
     if(buf==NULL){
-      Serial.printf("\n\n*** FATAL ERROR: Requested allocation of %d bytes failed.  Program Halting.\n\n",nElements*sizeof(bufType));
+      Serial.printf("\n\n*** FATAL ERROR: Requested allocation of %zu bytes failed.  Program Halting.\n\n",nElements*sizeof(bufType));
       while(1);
     }
    }
@@ -71,7 +73,7 @@ class TempBuffer {
       size_t addElements=va_arg(args,size_t);    
       buf=(bufType *)HS_REALLOC(buf,(nElements+addElements)*sizeof(bufType));
       if(buf==NULL){
-        Serial.printf("\n\n*** FATAL ERROR: Requested allocation of %d bytes failed.  Program Halting.\n\n",nElements*sizeof(bufType));
+        Serial.printf("\n\n*** FATAL ERROR: Requested allocation of %zu bytes failed.  Program Halting.\n\n",nElements*sizeof(bufType));
         while(1);
       }
       memcpy(buf+nElements,addBuf,addElements*sizeof(bufType));
@@ -122,6 +124,8 @@ class PushButton{
 #endif
 
   public:
+
+  HS_NEW_DELETE
 
   typedef boolean (*triggerType_t)(int pin);
   
@@ -237,6 +241,8 @@ class hsWatchdogTimer {
   esp_task_wdt_user_handle_t wdtHandle=NULL;
 
   public:
+
+  HS_NEW_DELETE
 
   hsWatchdogTimer(){};
   void enable(uint16_t nSeconds);
