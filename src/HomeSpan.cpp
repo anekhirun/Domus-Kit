@@ -111,10 +111,19 @@ void Span::init(){
   WiFi.mode(WIFI_STA);                                    // start up in STA mode, which enables WiFi radio to provide entropy source for random numbers
   delay(1);                                               // required to yield (prevents crashing)
   
-  networkEventQueue=xQueueCreate(10,sizeof(arduino_event_t));             // queue to transmit network events
-  
-  Network.onEvent([](arduino_event_t *event){xQueueSend(homeSpan.networkEventQueue, event, (TickType_t) 0);});
-  Network.onEvent([](arduino_event_id_t event){homeSpan.useEthernet();},arduino_event_id_t::ARDUINO_EVENT_ETH_START);   
+  networkEventQueue=xQueueCreate(20,sizeof(arduino_event_t));             // queue to transmit network events
+
+  Network.onEvent([](arduino_event_t *event){
+    if(event->event_id==ARDUINO_EVENT_ETH_START){
+      homeSpan.ethernetStarted=true;
+      homeSpan.ethernetEnabled=true;
+    } else if(event->event_id==ARDUINO_EVENT_ETH_STOP){
+      homeSpan.ethernetStarted=false;
+      if(!homeSpan.ethernetForced)
+        homeSpan.ethernetEnabled=false;
+    }
+    xQueueSend(homeSpan.networkEventQueue, event, (TickType_t) 0);
+  });
 }
 
 ///////////////////////////////
@@ -141,7 +150,7 @@ void Span::begin(Category catID, const char *_displayName, const char *_hostName
     nvs_commit(wifiNVS);                                                            // commit to NVS
   } else
   
-  if(!nvs_get_blob(wifiNVS,"WIFIDATA",NULL,&len))                                   // else if found WiFi data in NVS
+  if(!nvs_get_blob(wifiNVS,"WIFIDATA",NULL,&len) && len==sizeof(network.wifiData))  // else if found WiFi data in NVS
     nvs_get_blob(wifiNVS,"WIFIDATA",&homeSpan.network.wifiData,&len);               // retrieve data  
 
   delay(2000);
@@ -184,6 +193,7 @@ void Span::poll() {
 void Span::pollTask() {
 
   std::unique_lock pollLock(pollMutex);
+  currentClient=hapList.end();
 
   if(!strlen(category)){
     LOG0("\n** FATAL ERROR: Cannot start homeSpan polling without an initial call to homeSpan.begin()!\n** PROGRAM HALTED **\n\n");
@@ -222,6 +232,9 @@ void Span::pollTask() {
     isInitialized=true;    
     
   } // isInitialized
+
+  if(additionalPairing)
+    getAdditionalPairing();
 
   if(!ethernetEnabled && strlen(network.wifiData.ssid) && !(connected%2) && millis()>alarmConnect){
     if(verboseWifiReconnect)
@@ -281,17 +294,24 @@ void Span::pollTask() {
       currentClient=hapList.erase(currentClient);                            // remove HAPClient connection
     }
   }
+  currentClient=hapList.end();
 
   if(getStatus().first==triggerStatus)
     resetStatus();
       
   snapTime=millis();                                     // snap the current time for use in ALL loop routines
   
-  for(auto it=Loops.begin();it!=Loops.end();it++)                 // call loop() for all Services with over-ridden loop() methods
-    (*it)->loop();                           
+  auto loopsSnap=Loops;
+  for(auto svc : loopsSnap){                             // call loop() for all Services with over-ridden loop() methods
+    if(std::find(Loops.begin(),Loops.end(),svc)!=Loops.end())
+      svc->loop();
+  }
 
-  for(auto it=PushButtons.begin();it!=PushButtons.end();it++)     // check for SpanButton presses
-    (*it)->check();
+  auto buttonsSnap=PushButtons;
+  for(auto btn : buttonsSnap){                           // check for SpanButton presses
+    if(std::find(PushButtons.begin(),PushButtons.end(),btn)!=PushButtons.end())
+      btn->check();
+  }
     
   HAPClient::checkNotifications();  
   HAPClient::checkTimedWrites();
@@ -477,6 +497,25 @@ void Span::networkCallback(const arduino_event_t &event){
       resetStatus();     
     break;
 
+    case ARDUINO_EVENT_ETH_START:
+      ethernetStarted=true;
+      ethernetEnabled=true;
+      resetStatus();
+    break;
+
+    case ARDUINO_EVENT_ETH_STOP:
+      ethernetStarted=false;
+      if(!ethernetForced)
+        ethernetEnabled=false;
+      if(connected%2){
+        connected++;
+        addWebLog(true,"*** Ethernet Stopped!");
+      }
+      wifiTimeCounter.reset();
+      alarmConnect=millis();
+      resetStatus();
+    break;
+
     case ARDUINO_EVENT_ETH_CONNECTED:
       LOG2("Acquiring Ethernet IP Addresses...\n");
     break;
@@ -520,9 +559,11 @@ IPAddress Span::getUniqueLocalIPv6(NetworkInterface &nif){
 
   esp_ip6_addr_t if_ip6[CONFIG_LWIP_IPV6_NUM_ADDRESSES];
   int v6addrs = esp_netif_get_all_ip6(nif.netif(), if_ip6);
+  if(v6addrs<=0)
+    return(IPAddress(IPv6));
   for(int i=0;i<v6addrs;i++){
     if(esp_netif_ip6_get_addr_type(&if_ip6[i])==ESP_IP6_ADDR_IS_UNIQUE_LOCAL)
-    return(IPAddress(IPv6, (const uint8_t *)if_ip6[v6addrs-1].addr, if_ip6[v6addrs-1].zone));
+      return(IPAddress(IPv6, (const uint8_t *)if_ip6[i].addr, if_ip6[i].zone));
   }
   return(IPAddress(IPv6));
 }
@@ -536,17 +577,19 @@ void Span::configureNetwork(){
   id[17]='\0';                              // add terminating null
 
   // create broadcast name from server base name plus accessory ID (without ':')
+
+  free(hostName);
+  hostName=NULL;
   
   if(!hostNameSuffix)
     asprintf(&hostName,"%s-%.2s%.2s%.2s%.2s%.2s%.2s",hostNameBase,id,id+3,id+6,id+9,id+12,id+15);
   else
     asprintf(&hostName,"%s%s",hostNameBase,hostNameSuffix);
 
-  char *d;
-  sscanf(hostName,"%m[A-Za-z0-9-]",&d);
-  
-  if(strlen(hostName)>255 || hostName[0]=='-' || hostName[strlen(hostName)-1]=='-' || strlen(hostName)!=strlen(d)){
-    LOG0("\n*** Error:  Can't start MDNS due to invalid hostname '%s'.\n",hostName);
+  char *d=NULL;
+  if(!(hostName!=NULL && strlen(hostName)>0 && strlen(hostName)<=255 && hostName[0]!='-' && hostName[strlen(hostName)-1]!='-' && sscanf(hostName,"%m[A-Za-z0-9-]",&d)==1 && d!=NULL && strlen(hostName)==strlen(d))){
+    free(d);
+    LOG0("\n*** Error:  Can't start MDNS due to invalid hostname '%s'.\n",hostName?hostName:"");
     LOG0("*** Hostname must consist of 255 or less alphanumeric characters or a hyphen, except that the hyphen cannot be the first or last character.\n");
     LOG0("*** PROGRAM HALTED!\n\n");
     while(1);
@@ -563,6 +606,7 @@ void Span::configureNetwork(){
   MDNS.begin(hostName);                         // set server host name (.local implied)
   MDNS.setInstanceName(displayName);            // set server display name
   MDNS.addService("_hap","_tcp",tcpPortNum);    // advertise HAP service on specified port
+  mdnsStarted=true;
 
   // add MDNS (Bonjour) TXT records for configurable as well as fixed values (HAP Table 6-7)
 
@@ -578,10 +622,7 @@ void Span::configureNetwork(){
   mdns_service_txt_item_set("_hap","_tcp","pv","1.1");           // HAP version - MUST be set to "1.1" (HAP Section 6.6.3)
   mdns_service_txt_item_set("_hap","_tcp","s#","1");             // HAP current state - MUST be set to "1"
 
-  if(!HAPClient::nAdminControllers())                            // Accessory is not yet paired
-    mdns_service_txt_item_set("_hap","_tcp","sf","1");           // set Status Flag = 1 (Table 6-8)
-  else
-    mdns_service_txt_item_set("_hap","_tcp","sf","0");           // set Status Flag = 0
+  homeSpan.updatePairingMDNS();                                  // set Status Flag (Table 6-8)
 
   mdns_service_txt_item_set("_hap","_tcp","hspn",HOMESPAN_VERSION);             // HomeSpan Version Number (info only - NOT used by HAP)
   mdns_service_txt_item_set("_hap","_tcp","ard-esp32",ARDUINO_ESP_VERSION);     // Arduino-ESP32 Version Number (info only - NOT used by HAP)
@@ -639,9 +680,42 @@ void Span::configureNetwork(){
 
 ///////////////////////////////
 
+void Span::updatePairingMDNS(){
+  if(!mdnsStarted)
+    return;
+  mdns_service_txt_item_set("_hap","_tcp","sf",(!HAPClient::nAdminControllers() || getAdditionalPairing()) ? "1" : "0");
+}
+
+///////////////////////////////
+
+Span& Span::setAdditionalPairing(boolean enable, uint32_t timeoutSec, boolean closeOnPair){
+  additionalPairing=enable;
+  additionalPairingAutoClose=closeOnPair;
+  additionalPairingTimeoutMs=timeoutSec*1000;
+  additionalPairingStartMs=millis();
+  updatePairingMDNS();
+  return(*this);
+}
+
+///////////////////////////////
+
+boolean Span::getAdditionalPairing(){
+  if(additionalPairing && additionalPairingTimeoutMs>0 && (unsigned long)(millis()-additionalPairingStartMs)>=additionalPairingTimeoutMs){
+    additionalPairing=false;
+    additionalPairingTimeoutMs=0;
+    updatePairingMDNS();
+  }
+  return(additionalPairing);
+}
+
+///////////////////////////////
+
 Span& Span::setQRID(const char *id){
   
-  char tBuf[5];
+  if(id==NULL)
+    return(*this);
+
+  char tBuf[5] = {0};
   sscanf(id,"%4[0-9A-Za-z]",tBuf);
   
   if(strlen(id)==4 && strlen(tBuf)==4){
@@ -734,7 +808,7 @@ void Span::processSerialCommand(const char *c){
       LOG0("\n  ----------------   --------   --------   --------- \n");
       auto it=esp_partition_find(ESP_PARTITION_TYPE_ANY,ESP_PARTITION_SUBTYPE_ANY,NULL);
       uint32_t totalSize=0;
-      uint32_t flashSize;
+      uint32_t flashSize=0;
       while(it){
         const esp_partition_t *part=esp_partition_get(it);
         if(totalSize==0){
@@ -798,6 +872,7 @@ void Span::processSerialCommand(const char *c){
         }
         LOG0("\n");
       }
+      resetStatus();
     }
     break;
 
@@ -850,7 +925,7 @@ void Span::processSerialCommand(const char *c){
 
     case 'Q': {
       
-      char tBuf[5];
+      char tBuf[5] = {0};
       const char *s=c+1+strspn(c+1," ");
       sscanf(s," %4[0-9A-Za-z]",tBuf);
   
@@ -881,7 +956,7 @@ void Span::processSerialCommand(const char *c){
         return;
 
       if(strlen(textPwd)<=32)
-        LOG0("%s\n",textPwd);
+        LOG0("%s\n",mask(textPwd,0).c_str());
       else
         LOG0("(accepted as valid hash)\n");
       LOG0(">>> Hash stored in NVS as: %s\n",spanOTA.otaPwd);
@@ -903,13 +978,13 @@ void Span::processSerialCommand(const char *c){
 
     case 'U': {
 
+      HAPClient::tearDown(NULL);                                                // tear down all verified connections
       HAPClient::controllerList.clear();                                        // clear all Controller data  
       HAPClient::saveControllers();
       LOG0("\n*** HomeSpan Pairing Data DELETED ***\n\n");
-      HAPClient::tearDown(NULL);                                                // tear down all verified connections
             
       LOG0("\nDEVICE NOT YET PAIRED -- PLEASE PAIR WITH HOMEKIT APP\n\n");
-      mdns_service_txt_item_set("_hap","_tcp","sf","1");                        // set Status Flag = 1 (Table 6-8)
+      homeSpan.updatePairingMDNS();                                             // update Status Flag (Table 6-8)
 
       if(homeSpan.pairCallback)
         homeSpan.pairCallback(false);
@@ -927,6 +1002,7 @@ void Span::processSerialCommand(const char *c){
         LOG0("*** Stopping all current WiFi services...\n\n");
         hapServer->end();
         MDNS.end();
+        mdnsStarted=false;
         WiFi.disconnect();
         delay(1000);
       }
@@ -945,6 +1021,7 @@ void Span::processSerialCommand(const char *c){
         LOG0("*** Stopping all current WiFi services...\n\n");
         hapServer->end();
         MDNS.end();
+        mdnsStarted=false;
         WiFi.disconnect();
       }
 
@@ -1268,7 +1345,7 @@ void Span::processSerialCommand(const char *c){
 
       LOG0("\n*** Clone Pairing Data from another Device\n\n");
       TempBuffer<char> tBuf(200);
-      size_t olen;
+      size_t olen=0;
 
       tBuf[0]='\0';
       LOG0(">>> Accessory data:  ");
@@ -1277,14 +1354,15 @@ void Span::processSerialCommand(const char *c){
         LOG0("(cancelled)\n\n");
         return;
       }
-      mbedtls_base64_decode((uint8_t *)&HAPClient::accessory,sizeof(struct Accessory),&olen,(uint8_t *)tBuf.get(),strlen(tBuf));
-      if(olen!=sizeof(struct Accessory)){
+      olen=0;
+      if(mbedtls_base64_decode((uint8_t *)&HAPClient::accessory,sizeof(struct Accessory),&olen,(uint8_t *)tBuf.get(),strlen(tBuf))!=0 || olen!=sizeof(struct Accessory)){
         LOG0("\n*** Error in size of Accessory data - cloning cancelled.  Restarting...\n\n");
         reboot();
       } else {
         LOG0("%s\n",HAPClient::char2String(HAPClient::accessory.ID,17).c_str());
       }
 
+      HAPClient::tearDown(NULL);
       HAPClient::controllerList.clear();
       Controller tCont;
       
@@ -1296,8 +1374,8 @@ void Span::processSerialCommand(const char *c){
           LOG0("(done)\n");
           break;
         } else {
-          mbedtls_base64_decode((uint8_t *)(&tCont),sizeof(struct Controller),&olen,(uint8_t *)tBuf.get(),strlen(tBuf));
-          if(olen!=sizeof(struct Controller)){
+          olen=0;
+          if(mbedtls_base64_decode((uint8_t *)(&tCont),sizeof(struct Controller),&olen,(uint8_t *)tBuf.get(),strlen(tBuf))!=0 || olen!=sizeof(struct Controller)){
             LOG0("\n*** Error in size of Controller data - cloning cancelled.  Restarting...\n\n");
             reboot();
           } else {
@@ -1397,7 +1475,19 @@ void Span::processSerialCommand(const char *c){
 ///////////////////////////////
 
 void Span::getWebLog(void (*f)(const char *, void *), void *user_data){
+  std::shared_lock<std::shared_mutex> pollLock(pollMutex, std::defer_lock);
+  if(pollTaskHandle != NULL && xTaskGetCurrentTaskHandle() != pollTaskHandle)
+    pollLock.lock();
   HAPClient::getStatusURL(NULL,f,user_data);
+}
+
+///////////////////////////////
+
+void Span::getWebLogJSON(void (*f)(const char *, void *), void *user_data){
+  std::shared_lock<std::shared_mutex> pollLock(pollMutex, std::defer_lock);
+  if(pollTaskHandle != NULL && xTaskGetCurrentTaskHandle() != pollTaskHandle)
+    pollLock.lock();
+  HAPClient::getStatusJSON(NULL,f,user_data);
 }
 
 ///////////////////////////////
@@ -1405,7 +1495,7 @@ void Span::getWebLog(void (*f)(const char *, void *), void *user_data){
 std::pair<HS_STATUS,uint32_t> Span::getStatus(){
 
   std::shared_lock readLock(hsStatusMux);           // wait for mux to be unlocked, or already locked non-exclusively, and then lock *non-exclusively* to prevent another process from writing
-  return{hsStatus, millis()/1000-hsStatusTime};
+  return{hsStatus, (uint32_t)((esp_timer_get_time()/1000000ULL)-hsStatusTime)};
 }
 
 ///////////////////////////////
@@ -1413,7 +1503,7 @@ std::pair<HS_STATUS,uint32_t> Span::getStatus(){
 void Span::resetStatusDuration(){
 
   std::unique_lock writeLock(hsStatusMux);        // wait for mux to be unlocked and then lock *exclusively* so write can proceed uninterrupted
-  hsStatusTime=esp_timer_get_time()/1e6;          // reset status time to current time
+  hsStatusTime=esp_timer_get_time()/1000000ULL;   // reset status time to current time
 }
 
 ///////////////////////////////
@@ -1451,7 +1541,7 @@ void Span::setStatus(HS_STATUS hst){
   }
 
   hsStatus=hst;                             // save new status
-  hsStatusTime=esp_timer_get_time()/1e6;    // save timestamp (in seconds) of status change
+  hsStatusTime=esp_timer_get_time()/1000000ULL;    // save timestamp (in seconds) of status change
 
   writeLock.unlock();                       // unlock before calling optional callback
 
@@ -1519,7 +1609,10 @@ const char* Span::statusString(HS_STATUS s){
 
 Span& Span::setPairingCode(const char *s, boolean progCall){
    
-  char setupCode[10];
+  if(s==NULL)
+    return(*this);
+
+  char setupCode[10] = {0};
 
   sscanf(s," %9[0-9]",setupCode);
 
@@ -1698,7 +1791,7 @@ boolean Span::updateCharacteristics(char *buf, SpanBufVec &pVec){
       LOG0("\n*** ERROR:  Timed Write PID not found\n\n");
       twFail=true;
     } else        
-    if(millis()>TimedWrites[pid]){
+    if((int32_t)(millis()-TimedWrites[pid])>0){
       LOG0("\n*** ERROR:  Timed Write Expired\n\n");
       twFail=true;
     }        
@@ -1807,13 +1900,14 @@ boolean Span::updateCharacteristics(char *buf, SpanBufVec &pVec){
   } // first pass
       
   for(auto it=pVec.begin();it!=pVec.end();it++){               // PASS 2: loop again over all objects       
-    if((*it).status==StatusCode::TBD){                         // if object status still TBD
+    if((*it).status==StatusCode::TBD && (*it).characteristic && (*it).characteristic->service){  // if object status still TBD
 
-      StatusCode status=(*it).characteristic->service->update()?StatusCode::OK:StatusCode::Unable;          // update service and save statusCode as OK or Unable depending on whether return is true or false
+      SpanService *svc=(*it).characteristic->service;
+      StatusCode status=svc->update()?StatusCode::OK:StatusCode::Unable;                                 // update service and save statusCode as OK or Unable depending on whether return is true or false
 
       for(auto jt=it;jt!=pVec.end();jt++){                                                                  // loop over this object plus any remaining objects to update values and save status for any other characteristics in this service
         
-        if((*jt).characteristic->service==(*it).characteristic->service){                                   // if service of this characteristic matches service that was updated
+        if((*jt).status==StatusCode::TBD && (*jt).characteristic && (*jt).characteristic->service==svc){    // if service of this characteristic matches service that was updated
           (*jt).status=status;                                                                              // save statusCode for this object
           LOG1("Updating aid=%lu iid=%lu",(*jt).characteristic->aid,(*jt).characteristic->iid);
           if(status==StatusCode::OK){                                                                       // if status is okay
@@ -1898,15 +1992,21 @@ void Span::printfAttributes(SpanBufVec &pVec){
 
 boolean Span::printfAttributes(char **ids, int numIDs, int flags){
 
-  uint32_t aid;
-  uint32_t iid;
+  uint32_t aid=0;
+  uint32_t iid=0;
   
-  SpanCharacteristic *Characteristics[numIDs];
-  StatusCode status[numIDs];
+  vector<SpanCharacteristic *, Mallocator<SpanCharacteristic *>> Characteristics(numIDs, NULL);
+  vector<StatusCode, Mallocator<StatusCode>> status(numIDs, StatusCode::UnknownResource);
 
   for(int i=0;i<numIDs;i++){              // PASS 1: loop over all ids requested to check status codes - only errors are if characteristic not found, or not readable
-    sscanf(ids[i],"%lu.%lu",&aid,&iid);   // parse aid and iid
-    Characteristics[i]=find(aid,iid);     // find matching chararacteristic
+    int nChars=0;
+    if(sscanf(ids[i],"%lu.%lu%n",&aid,&iid,&nChars)==2 && ids[i][nChars]=='\0'){
+      Characteristics[i]=find(aid,iid);     // find matching chararacteristic
+    } else {
+      aid=0;
+      iid=0;
+      Characteristics[i]=NULL;
+    }
     
     if(Characteristics[i]){                                         // if found
       if(Characteristics[i]->perms&PERMS::PR){                      // if permissions allow reading
@@ -1929,7 +2029,13 @@ boolean Span::printfAttributes(char **ids, int numIDs, int flags){
     if(Characteristics[i])                                          // if found
       Characteristics[i]->printfAttributes(flags);                  // get JSON attributes for characteristic (may or may not include status=0 attribute)
     else{                                                           // else create JSON status attribute based on requested aid/iid
-      sscanf(ids[i],"%lu.%lu",&aid,&iid);                             
+      aid=0;
+      iid=0;
+      int nChars=0;
+      if(sscanf(ids[i],"%lu.%lu%n",&aid,&iid,&nChars)!=2 || ids[i][nChars]!='\0'){
+        aid=0;
+        iid=0;
+      }
       hapOut << "{\"iid\":" << iid << ",\"aid\":" << aid << ",\"status\":" << (int)status[i] << "}";     
     }
       
@@ -2011,7 +2117,7 @@ const char *Span::getPairingInfo(char **buf){
   size_t olen;
   TempBuffer<char> tBuf(256);
   mbedtls_base64_encode((uint8_t *)tBuf.get(),256,&olen,(uint8_t *)&HAPClient::accessory,sizeof(struct Accessory));
-  asprintf(buf,tBuf.get());
+  asprintf(buf,"%s",tBuf.get());
   return(*buf);
 }
 
@@ -2061,10 +2167,9 @@ SpanAccessory::~SpanAccessory(){
   while(Services.rbegin()!=Services.rend())           // delete all Services in this Accessory
     delete *Services.rbegin();                       
   
-  auto acc=homeSpan.Accessories.begin();              // find Accessory in homeSpan vector and erase entry
-  while((*acc)!=this)
-    acc++;
-  homeSpan.Accessories.erase(acc);
+  auto acc=std::find(homeSpan.Accessories.begin(),homeSpan.Accessories.end(),this);  // find Accessory in homeSpan vector and erase entry
+  if(acc!=homeSpan.Accessories.end())
+    homeSpan.Accessories.erase(acc);
   LOG1("Deleted Accessory AID=%lu\n",aid);
 }
 
@@ -2111,29 +2216,38 @@ SpanService::~SpanService(){
   while(Characteristics.rbegin()!=Characteristics.rend())           // delete all Characteristics in this Service
     delete *Characteristics.rbegin();
       
-  auto svc=accessory->Services.begin();              // find Service in containing Accessory vector and erase entry
-  while((*svc)!=this)
-    svc++;
-  accessory->Services.erase(svc);
+  if(accessory){
+    auto svc=std::find(accessory->Services.begin(),accessory->Services.end(),this);  // find Service in containing Accessory vector and erase entry
+    if(svc!=accessory->Services.end())
+      accessory->Services.erase(svc);
+  }
 
-  for(svc=homeSpan.Loops.begin(); svc!=homeSpan.Loops.end() && (*svc)!=this; svc++);    // search for entry in Loop vector...
-  if(svc!=homeSpan.Loops.end()){                                                        // ...if it exists, erase it
-    homeSpan.Loops.erase(svc);
+  auto loopIt=std::find(homeSpan.Loops.begin(),homeSpan.Loops.end(),this);            // search for entry in Loop vector...
+  if(loopIt!=homeSpan.Loops.end()){                                                  // ...if it exists, erase it
+    homeSpan.Loops.erase(loopIt);
     LOG1("Deleted Loop Entry\n");
   }
 
   auto pb=homeSpan.PushButtons.begin();         // loop through PushButton vector and delete ALL PushButtons associated with this Service
   while(pb!=homeSpan.PushButtons.end()){
     if((*pb)->service==this){
+      SpanButton *btn=*pb;
+      int btnPin=btn->pin;
       pb=homeSpan.PushButtons.erase(pb);
-      LOG1("Deleted PushButton on Pin=%d\n",(*pb)->pin);
-    }
-    else {
+      delete btn;
+      LOG1("Deleted PushButton on Pin=%d\n",btnPin);
+    } else {
       pb++;
     }
   }
+
+  for(auto acc=homeSpan.Accessories.begin(); acc!=homeSpan.Accessories.end(); acc++){       // remove dangling cross-service links
+    for(auto s=(*acc)->Services.begin(); s!=(*acc)->Services.end(); s++){
+      (*s)->linkedServices.erase(std::remove((*s)->linkedServices.begin(),(*s)->linkedServices.end(),this),(*s)->linkedServices.end());
+    }
+  }
   
-  LOG1("Deleted Service AID=%lu IID=%lu\n",accessory->aid,iid); 
+  LOG1("Deleted Service AID=%lu IID=%lu\n",accessory?accessory->aid:0,iid);
 }
 
 ///////////////////////////////
@@ -2220,10 +2334,13 @@ SpanCharacteristic::SpanCharacteristic(HapChar *hapChar, boolean isCustom){
 
 SpanCharacteristic::~SpanCharacteristic(){
 
-  auto chr=service->Characteristics.begin();              // find Characteristic in containing Service vector and erase entry
-  while((*chr)!=this)
-    chr++;
-  service->Characteristics.erase(chr);
+  homeSpan.Notifications.erase(std::remove_if(homeSpan.Notifications.begin(),homeSpan.Notifications.end(),[this](const SpanBuf &sb){return(sb.characteristic==this);}),homeSpan.Notifications.end());
+
+  if(service){
+    auto chr=std::find(service->Characteristics.begin(),service->Characteristics.end(),this);  // find Characteristic in containing Service vector and erase entry
+    if(chr!=service->Characteristics.end())
+      service->Characteristics.erase(chr);
+  }
 
   free(desc);
   free(unit);
@@ -2260,9 +2377,10 @@ String SpanCharacteristic::uvPrint(UVal &u){
       sprintf(c,"%g",u.FLOAT);
       return(String(c));        
     case FORMAT::STRING:
+      return(String("\"") + Utils::escapeJSONString(u.STRING) + String("\""));
     case FORMAT::DATA:
     case FORMAT::TLV_ENC:
-      return(String("\"") + String(u.STRING) + String("\""));        
+      return(String("\"") + (u.STRING ? u.STRING : "") + String("\""));
   } // switch
   return(String());       // included to prevent compiler warnings
 }
@@ -2279,7 +2397,7 @@ void SpanCharacteristic::uvSet(UVal &dest, UVal &src){
 ///////////////////////////////
 
 void SpanCharacteristic::uvSet(UVal &u, STRING_t val){
-  u.STRING = (char *)HS_REALLOC(u.STRING, strlen(val) + 1);
+  u.STRING = (char *)hs_realloc(u.STRING, strlen(val) + 1);
   strcpy(u.STRING, val);
 }
 
@@ -2290,11 +2408,11 @@ void SpanCharacteristic::uvSet(UVal &u, DATA_t data){
   if(data.second>0){
     size_t olen;
     mbedtls_base64_encode(NULL,0,&olen,NULL,data.second);                              // get length of string buffer needed (mbedtls includes the trailing null in this size)
-    value.STRING = (char *)HS_REALLOC(value.STRING,olen);                              // allocate sufficient size for storing value
-    mbedtls_base64_encode((uint8_t*)value.STRING,olen,&olen,data.first,data.second );  // encode data into string buf
+    u.STRING = (char *)hs_realloc(u.STRING,olen);                                      // allocate sufficient size for storing value
+    mbedtls_base64_encode((uint8_t*)u.STRING,olen,&olen,data.first,data.second );      // encode data into string buf
   } else {
-    value.STRING = (char *)HS_REALLOC(value.STRING,1);                                 // allocate sufficient size for just trailing null character
-    *value.STRING ='\0';
+    u.STRING = (char *)hs_realloc(u.STRING,1);                                         // allocate sufficient size for just trailing null character
+    *u.STRING ='\0';
   }  
 }
 
@@ -2308,7 +2426,7 @@ void SpanCharacteristic::uvSet(UVal &u, TLV_ENC_t tlv){
   if(nBytes>0){
     size_t nChars;
     mbedtls_base64_encode(NULL,0,&nChars,NULL,nBytes);      // get length of string buffer needed (mbedtls includes the trailing null in this size)
-    u.STRING = (char *)HS_REALLOC(u.STRING,nChars);         // allocate sufficient size for storing value
+    u.STRING = (char *)hs_realloc(u.STRING,nChars);         // allocate sufficient size for storing value
     TempBuffer<uint8_t> tBuf(bufSize);                      // create fixed-size buffer to store packed TLV bytes
     tlv.pack_init();                                        // initialize TLV packing
     uint8_t *p=(uint8_t *)u.STRING;                         // set pointer to beginning of value
@@ -2319,7 +2437,7 @@ void SpanCharacteristic::uvSet(UVal &u, TLV_ENC_t tlv){
       nChars-=olen;                                         // subtract number of characters remaining
     }
   } else {
-    u.STRING = (char *)HS_REALLOC(u.STRING,1);              // allocate sufficient size for just trailing null character
+    u.STRING = (char *)hs_realloc(u.STRING,1);              // allocate sufficient size for just trailing null character
     *u.STRING ='\0';
   }  
 }
@@ -2437,8 +2555,7 @@ void SpanCharacteristic::setValFinish(boolean notify){
       SpanBuf sb;                             // create SpanBuf object
       sb.characteristic=this;                 // set characteristic          
       sb.status=StatusCode::OK;               // set status
-      char dummy[]="";
-      sb.val=dummy;                           // set dummy "val" so that printfNotify knows to consider this "update"
+      sb.val=(char *)"";                      // set dummy static "val" so that printfNotify knows to consider this "update"
       homeSpan.Notifications.push_back(sb);   // store SpanBuf in Notifications vector
     }
 
@@ -2480,7 +2597,7 @@ void SpanCharacteristic::printfAttributes(int flags){
 
     if(unit){
       if(strlen(unit)>0)
-        hapOut << ",\"unit\":\"" << unit << "\"";
+        hapOut << ",\"unit\":\"" << Utils::escapeJSONString(unit).c_str() << "\"";
      else
         hapOut << ",\"unit\":null";
     }
@@ -2495,7 +2612,7 @@ void SpanCharacteristic::printfAttributes(int flags){
   }
     
   if(desc && (flags&GET_DESC)){
-    hapOut << ",\"description\":\"" << desc << "\"";
+    hapOut << ",\"description\":\"" << Utils::escapeJSONString(desc).c_str() << "\"";
   }
 
   if(flags&GET_PERMS){
@@ -2513,10 +2630,10 @@ void SpanCharacteristic::printfAttributes(int flags){
   if(flags&GET_AID)
     hapOut << ",\"aid\":" << aid;
 
-  HAPClient *hc=&(*(homeSpan.currentClient));
+  HAPClient *hc=(homeSpan.currentClient!=homeSpan.hapList.end())?&(*(homeSpan.currentClient)):NULL;
   
   if(flags&GET_EV)
-    hapOut << ",\"ev\":" << (evList.has(hc)?"true":"false");
+    hapOut << ",\"ev\":" << ((hc && evList.has(hc))?"true":"false");
 
   if(flags&GET_STATUS)
     hapOut << ",\"status\":0";    
@@ -2542,12 +2659,13 @@ StatusCode SpanCharacteristic::loadUpdate(char *val, char *ev, boolean wr){
       return(StatusCode::NotifyNotAllowed);
       
     LOG1("Notification Request for aid=%lu iid=%lu: %s\n",aid,iid,evFlag?"true":"false");
-    HAPClient *hc=&(*(homeSpan.currentClient));
-    
-    if(evFlag)
-      evList.add(hc);
-    else
-      evList.remove(hc);
+    if(homeSpan.currentClient!=homeSpan.hapList.end()){
+      HAPClient *hc=&(*(homeSpan.currentClient));
+      if(evFlag)
+        evList.add(hc);
+      else
+        evList.remove(hc);
+    }
   }
 
   if(!val)                // no request to update value
@@ -2700,7 +2818,7 @@ SpanCharacteristic *SpanCharacteristic::removePerms(uint8_t dPerms){
 ///////////////////////////////
 
 SpanCharacteristic *SpanCharacteristic::setDescription(const char *c){
-  desc = (char *)HS_REALLOC(desc, strlen(c) + 1);
+  desc = (char *)hs_realloc(desc, strlen(c) + 1);
   strcpy(desc, c);
   return(this);
 }  
@@ -2708,7 +2826,7 @@ SpanCharacteristic *SpanCharacteristic::setDescription(const char *c){
 ///////////////////////////////
 
 SpanCharacteristic *SpanCharacteristic::setUnit(const char *c){
-  unit = (char *)HS_REALLOC(unit, strlen(c) + 1);
+  unit = (char *)hs_realloc(unit, strlen(c) + 1);
   strcpy(unit, c);
   return(this);
 }  
@@ -2728,6 +2846,11 @@ SpanCharacteristic *SpanCharacteristic::setValidValues(int n, ...){
   String s="[";
   va_list vl;
   va_start(vl,n);
+  if(n<=0){
+    setValidValuesError=true;
+    va_end(vl);
+    return(this);
+  }
   for(int i=0;i<n;i++){
     switch(format){
       case FORMAT::UINT8:
@@ -2744,6 +2867,7 @@ SpanCharacteristic *SpanCharacteristic::setValidValues(int n, ...){
         break;
       default:
         setValidValuesError=true;
+        va_end(vl);
         return(this);      
     }
     if(i!=n-1)
@@ -2752,7 +2876,7 @@ SpanCharacteristic *SpanCharacteristic::setValidValues(int n, ...){
   va_end(vl);
   s+="]";
 
-  validValues=(char *)HS_REALLOC(validValues, strlen(s.c_str()) + 1);
+  validValues=(char *)hs_realloc(validValues, strlen(s.c_str()) + 1);
   strcpy(validValues,s.c_str());
 
   return(this);
@@ -2837,6 +2961,18 @@ SpanUserCommand::SpanUserCommand(char c, const char *s, void (*f)(const char *, 
 ///////////////////////////////
 
 void SpanWebLog::init(uint16_t maxEntries, const char *serv, const char *tz, const char *url){
+  if(log){
+    for(int i=0;i<this->maxEntries && i<nEntries;i++)
+      free(log[i].message);
+    free(log);
+    log=NULL;
+  }
+  if(statusURL){
+    free(statusURL);
+    statusURL=NULL;
+  }
+  nEntries=0;
+
   this->maxEntries=maxEntries;
   timeServer=serv;
   timeZone=tz;
@@ -2844,7 +2980,8 @@ void SpanWebLog::init(uint16_t maxEntries, const char *serv, const char *tz, con
     asprintf(&statusURL,"/%s",url);
     isEnabled=true;
   }
-  log = (log_t *)HS_CALLOC(maxEntries,sizeof(log_t));
+  if(maxEntries>0)
+    log = (log_t *)hs_calloc(maxEntries,sizeof(log_t));
 }
 
 ///////////////////////////////
@@ -2852,15 +2989,18 @@ void SpanWebLog::init(uint16_t maxEntries, const char *serv, const char *tz, con
 void SpanWebLog::initTime(void *args){
   SpanWebLog *wLog = (SpanWebLog *)args;
   
-  WEBLOG("Acquiring Time from %s (%s)",wLog->timeServer,wLog->timeZone,wLog->waitTime/1000);
+  WEBLOG("Acquiring Time from %s (%s); waiting up to %lu sec",wLog->timeServer,wLog->timeZone,(unsigned long)(wLog->waitTime/1000));
   configTzTime(wLog->timeZone,wLog->timeServer);
   struct tm timeinfo;
   if(getLocalTime(&timeinfo,wLog->waitTime)){
-    strftime(wLog->bootTime,sizeof(wLog->bootTime),"%c",&timeinfo);
-    wLog->timeInit=true;
+    {
+      std::unique_lock writeLock(wLog->mux);
+      strftime(wLog->bootTime,sizeof(wLog->bootTime),"%c",&timeinfo);
+      wLog->timeInit=true;
+    }
     WEBLOG("Time Acquired: %s",wLog->bootTime);
   } else {
-    WEBLOG("Can't access Time Server after %d seconds",wLog->waitTime/1000);
+    WEBLOG("Can't access Time Server after %lu seconds",(unsigned long)(wLog->waitTime/1000));
   }
 
   vTaskDelete(NULL);
@@ -2871,6 +3011,9 @@ void SpanWebLog::initTime(void *args){
 
 int SpanWebLog::check(const char *uri){
 
+  if(!statusURL)
+    return(-1);
+
   size_t n=strlen(statusURL);
 
   if(strncasecmp(uri,statusURL,n)!=0)        // no partial match of statusURL
@@ -2878,11 +3021,41 @@ int SpanWebLog::check(const char *uri){
   if(uri[n]==' ')                            // match without query string
     return(0);
   if(uri[n]=='?'){                           // match with query string
+    const char *qStart=uri+n+1;
+    size_t qLen=strcspn(qStart," \r\n");
+    TempBuffer<char> query(qLen+1);
+    memcpy(query,qStart,qLen);
+    query[qLen]='\0';
     char val[6]="0";
-    Network_HS::getFormValue(uri+n+1,"refresh",val,5);
+    Network_HS::getFormValue(query,"refresh",val,5);
     return(atoi(val)>0?atoi(val):0);
   }
   return(-1);                                // no match
+}
+
+///////////////////////////////
+
+boolean SpanWebLog::checkJSON(const char *uri){
+
+  if(!statusURL)
+    return(false);
+
+  size_t n=strlen(statusURL);
+
+  if(strncasecmp(uri,statusURL,n)!=0)
+    return(false);
+  if(uri[n]!='?')
+    return(false);
+
+  const char *qStart=uri+n+1;
+  size_t qLen=strcspn(qStart," \r\n");
+  TempBuffer<char> query(qLen+1);
+  memcpy(query,qStart,qLen);
+  query[qLen]='\0';
+
+  char val[8]="";
+  Network_HS::getFormValue(query,"format",val,sizeof(val)-1);
+  return(!strcasecmp(val,"json"));
 }
 
 ///////////////////////////////
@@ -2891,8 +3064,9 @@ void SpanWebLog::vLog(boolean sysMsg, const char *fmt, va_list ap){
 
   std::unique_lock writeLock(mux);        // wait for mux to be unlocked and then lock *exclusively* so write can proceed uninterrupted
   
-  char *buf;
-  vasprintf(&buf,fmt,ap);
+  char *buf=NULL;
+  if(vasprintf(&buf,fmt,ap)<0 || !buf)
+    return;
 
   if(sysMsg)
     LOG0("%s\n",buf);
@@ -2908,10 +3082,10 @@ void SpanWebLog::vLog(boolean sysMsg, const char *fmt, va_list ap){
     else
       log[index].clockTime.tm_year=0;
   
-    log[index].message=(char *)HS_REALLOC(log[index].message, strlen(buf) + 1);
+    log[index].message=(char *)hs_realloc(log[index].message, strlen(buf) + 1);
     strcpy(log[index].message, buf);
     
-    log[index].clientIP=homeSpan.lastClientIP;  
+    snprintf(log[index].clientIP,sizeof(log[index].clientIP),"%s",homeSpan.lastClientIP.c_str());
     nEntries++;
   }
 
@@ -2998,7 +3172,10 @@ void SpanOTA::progress(uint32_t progress, uint32_t total){
 
   homeSpan.resetWatchdog();
 
-  int percent=progress*100/total;
+  if(total==0)
+    return;
+
+  int percent=(uint64_t)progress*100/total;
   if(percent/10 != otaPercent/10){
     otaPercent=percent;
     LOG0("%d%%..",percent);
@@ -3006,9 +3183,13 @@ void SpanOTA::progress(uint32_t progress, uint32_t total){
 
   if(safeLoad && progress==total && ArduinoOTA.getCommand() == U_FLASH){
     SpanPartition newSpanPartition;   
-    esp_partition_read(esp_ota_get_next_update_partition(NULL), sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) + sizeof(esp_app_desc_t), &newSpanPartition, sizeof(newSpanPartition));
+    if(esp_partition_read(esp_ota_get_next_update_partition(NULL), sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) + sizeof(esp_app_desc_t), &newSpanPartition, sizeof(newSpanPartition)) != ESP_OK){
+      LOG0("  *** Partition Read Failed!  ABORTING\n");
+      Update.abort();
+      return;
+    }
     LOG0("Checking for HomeSpan Magic Cookie: %s..",spanPartition.magicCookie);
-    if(strcmp(newSpanPartition.magicCookie,spanPartition.magicCookie)){
+    if(strncmp(newSpanPartition.magicCookie,spanPartition.magicCookie,sizeof(spanPartition.magicCookie))){
       LOG0("  *** NOT FOUND!  ABORTING\n");
       Update.abort();
     }
@@ -3024,6 +3205,8 @@ void SpanOTA::error(ota_error_t err){
     else if (err == OTA_CONNECT_ERROR) LOG0("Connect Failed\n\n");
     else if (err == OTA_RECEIVE_ERROR) LOG0("Receive Failed\n\n");
     else if (err == OTA_END_ERROR) LOG0("End Failed\n\n");
+  homeSpan.resetStatus();
+  otaPercent=0;
 }
 
 ///////////////////////////////

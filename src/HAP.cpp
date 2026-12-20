@@ -37,30 +37,41 @@
 
 void HAPClient::init(){
 
-  size_t len;                                   // not used but required to read blobs from NVS
+  size_t len=0;                                 // required to read blobs from NVS
 
   if(strlen(homeSpan.spanOTA.otaPwd)==0){                                 // OTA password has not been specified in sketch
-    if(!nvs_get_str(homeSpan.otaNVS,"OTADATA",NULL,&len)){                // if found OTA data in NVS...
-    nvs_get_str(homeSpan.otaNVS,"OTADATA",homeSpan.spanOTA.otaPwd,&len);  // ...retrieve data.
+    if(nvs_get_str(homeSpan.otaNVS,"OTADATA",NULL,&len)==ESP_OK && len>0 && len<=sizeof(homeSpan.spanOTA.otaPwd)){
+      size_t cap=sizeof(homeSpan.spanOTA.otaPwd);
+      if(nvs_get_str(homeSpan.otaNVS,"OTADATA",homeSpan.spanOTA.otaPwd,&cap)!=ESP_OK)
+        homeSpan.spanOTA.setPassword(DEFAULT_OTA_PASSWORD);
     } else {                                                              // otherwise...
-    homeSpan.spanOTA.setPassword(DEFAULT_OTA_PASSWORD);                   // ...use default password
+      homeSpan.spanOTA.setPassword(DEFAULT_OTA_PASSWORD);                 // ...use default password
     }
   }
   
   if(!strlen(homeSpan.qrID)){                                             // if Setup ID has not been specified in sketch
-    if(!nvs_get_str(homeSpan.hapNVS,"SETUPID",NULL,&len)){                // check for saved value
-      nvs_get_str(homeSpan.hapNVS,"SETUPID",homeSpan.qrID,&len);          // retrieve data
+    if(nvs_get_str(homeSpan.hapNVS,"SETUPID",NULL,&len)==ESP_OK && len==sizeof(homeSpan.qrID)){  // check for saved value
+      size_t cap=sizeof(homeSpan.qrID);
+      if(nvs_get_str(homeSpan.hapNVS,"SETUPID",homeSpan.qrID,&cap)!=ESP_OK)
+        sprintf(homeSpan.qrID,"%s",DEFAULT_QR_ID);
     } else {
       sprintf(homeSpan.qrID,"%s",DEFAULT_QR_ID);                          // use default
    }
   }
 
-  if(nvs_get_blob(homeSpan.srpNVS,"VERIFYDATA",NULL,&len))                // if Pair-Setup verification code data not found in NVS
+  if(nvs_get_blob(homeSpan.srpNVS,"VERIFYDATA",NULL,&len)!=ESP_OK || len!=sizeof(Verification))  // if Pair-Setup verification code data not found in NVS
     homeSpan.setPairingCode(DEFAULT_SETUP_CODE,false);                    // create and save verification from default Pairing Setup Code 
   
-  if(!nvs_get_blob(homeSpan.hapNVS,"ACCESSORY",NULL,&len)){               // if found long-term Accessory data in NVS
-    nvs_get_blob(homeSpan.hapNVS,"ACCESSORY",&accessory,&len);            // retrieve data
-  } else {      
+  boolean newAccessory=false;
+  if(nvs_get_blob(homeSpan.hapNVS,"ACCESSORY",NULL,&len)!=ESP_OK || len!=sizeof(accessory)){
+    newAccessory=true;
+  } else {
+    len=sizeof(accessory);
+    if(nvs_get_blob(homeSpan.hapNVS,"ACCESSORY",&accessory,&len)!=ESP_OK)
+      newAccessory=true;
+  }
+
+  if(newAccessory){
     LOG0("Generating new random Accessory ID and Long-Term Ed25519 Signature Keys...\n\n");
     uint8_t buf[6];
     char cBuf[18];
@@ -76,19 +87,25 @@ void HAPClient::init(){
     nvs_commit(homeSpan.hapNVS);                                                  // commit to NVS
   }
 
-  if(!nvs_get_blob(homeSpan.hapNVS,"CONTROLLERS",NULL,&len)){            // if found long-term Controller Pairings data from NVS
+  if(nvs_get_blob(homeSpan.hapNVS,"CONTROLLERS",NULL,&len)==ESP_OK && len>0 && (len % sizeof(Controller))==0 && (len/sizeof(Controller))<=MAX_CONTROLLERS){  // if found long-term Controller Pairings data from NVS
     TempBuffer<Controller> tBuf(len/sizeof(Controller));
-    nvs_get_blob(homeSpan.hapNVS,"CONTROLLERS",tBuf,&len);               // retrieve data
-    for(int i=0;i<tBuf.size();i++){
-      if(tBuf[i].allocated)
-        controllerList.push_back(tBuf[i]);
+    if(nvs_get_blob(homeSpan.hapNVS,"CONTROLLERS",tBuf.get(),&len)==ESP_OK){  // retrieve data
+      for(int i=0;i<tBuf.size();i++){
+        if(tBuf[i].allocated)
+          controllerList.push_back(tBuf[i]);
+      }
     }
   }
   
   printControllers();                                                         
 
-  if(!nvs_get_blob(homeSpan.hapNVS,"HAPHASH",NULL,&len)){                 // if found HAP HASH structure
-    nvs_get_blob(homeSpan.hapNVS,"HAPHASH",&homeSpan.hapConfig,&len);     // retrieve data    
+  if(nvs_get_blob(homeSpan.hapNVS,"HAPHASH",NULL,&len)==ESP_OK && len==sizeof(homeSpan.hapConfig)){  // if found HAP HASH structure
+    len=sizeof(homeSpan.hapConfig);
+    if(nvs_get_blob(homeSpan.hapNVS,"HAPHASH",&homeSpan.hapConfig,&len)!=ESP_OK){
+      LOG0("Resetting Database Hash...\n");
+      nvs_set_blob(homeSpan.hapNVS,"HAPHASH",&homeSpan.hapConfig,sizeof(homeSpan.hapConfig));     // save data (will default to all zero values, which will then be updated below)
+      nvs_commit(homeSpan.hapNVS);                                                                // commit to NVS
+    }
   } else {
     LOG0("Resetting Database Hash...\n");
     nvs_set_blob(homeSpan.hapNVS,"HAPHASH",&homeSpan.hapConfig,sizeof(homeSpan.hapConfig));     // save data (will default to all zero values, which will then be updated below)
@@ -164,9 +181,20 @@ void HAPClient::processRequest(){
   uint8_t *content=(uint8_t *)p+4;    // byte pointer to start of optional HTTP Content
   int cLen=0;                         // length of optional HTTP Content
 
-  if((p=strstr(body,"Content-Length: ")))       // Content-Length is specified
-    cLen=atoi(p+16);
-  if(nBytes!=strlen(body)+4+cLen){
+  if((p=strcasestr(body,"Content-Length:"))){   // Content-Length is specified
+    p+=15;
+    while(*p==' ' || *p=='\t')
+      p++;
+    char *endPtr;
+    long val=strtol(p,&endPtr,10);
+    if(endPtr==p || val<0 || val>MAX_HTTP){
+      badRequestError();
+      LOG0("\n*** ERROR:  Malformed HTTP request (invalid Content-Length)\n\n");
+      return;
+    }
+    cLen=(int)val;
+  }
+  if((size_t)nBytes!=strlen(body)+4+(size_t)cLen){
     badRequestError();
     LOG0("\n*** ERROR:  Malformed HTTP request (Content-Length plus Body Length does not equal total number of bytes read)\n\n");
     return;        
@@ -234,6 +262,9 @@ void HAPClient::processRequest(){
 
     else if(!strncmp(body,"GET /characteristics?",21))                                                                 // GET CHARACTERISTICS
       getCharacteristicsURL(body+21);
+
+    else if(homeSpan.webLog.isEnabled && homeSpan.webLog.checkJSON(body+4))                                            // OPTIONAL (NON-HAP) STATUS JSON REQUEST
+      getStatusJSON(this,NULL,NULL);
 
     else if(homeSpan.webLog.isEnabled && (refreshTime=homeSpan.webLog.check(body+4))>=0)                               // OPTIONAL (NON-HAP) STATUS REQUEST
       getStatusURL(this,NULL,NULL,refreshTime);
@@ -325,6 +356,8 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
   HAPTLV responseTLV;
   HAPTLV subTLV;
 
+  auto resetPairSetup = [&](){ delete srp; srp=NULL; pairStatus=pairState_M1; };
+
   iosTLV.unpack(content,len);
   if(homeSpan.getLogLevel()>1)
     iosTLV.print();
@@ -337,16 +370,18 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
   if(iosTLV.len(itState)!=1){                                   // missing STATE TLV
     LOG0("\n*** ERROR: Missing or invalid 'State' TLV\n\n");
     badRequestError();                                          // return with 400 error, which closes connection      
+    resetPairSetup();
     return(0);
   }
 
   int tlvState=itState->getVal();
 
-  if(nAdminControllers()){                                  // error: Device already paired (i.e. there is at least one admin Controller). We should not be receiving any requests for Pair-Setup!
+  if(nAdminControllers() && !homeSpan.getAdditionalPairing()){  // error: Device already paired (i.e. there is at least one admin Controller) and no additional Pair-Setup window open
     LOG0("\n*** ERROR: Device already paired!\n\n");
     responseTLV.add(kTLVType_State,tlvState+1);             // set response STATE to requested state+1 (which should match the state that was expected by the controller)
     responseTLV.add(kTLVType_Error,tagError_Unavailable);   // set Error=Unavailable
     tlvRespond(responseTLV);                                // send response to client
+    resetPairSetup();
     return(0);
   };
 
@@ -357,7 +392,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
     responseTLV.add(kTLVType_State,tlvState+1);                     // set response STATE to requested state+1 (which should match the state that was expected by the controller)
     responseTLV.add(kTLVType_Error,tagError_Unknown);               // set Error=Unknown (there is no specific error type for out-of-sequence steps)
     tlvRespond(responseTLV);                                        // send response to client
-    pairStatus=pairState_M1;                                        // reset pairStatus to first step of unpaired accessory (M1)
+    resetPairSetup();                                               // reset pairStatus to first step of unpaired accessory (M1)
     return(0);
   };
    
@@ -373,18 +408,27 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
         LOG0("\n*** ERROR: Pair 'Method' missing or not set to 0\n\n");
         responseTLV.add(kTLVType_Error,tagError_Unavailable);                   // set Error=Unavailable
         tlvRespond(responseTLV);                                                // send response to client
+        resetPairSetup();
         return(0);
       };
 
-      auto itPublicKey=responseTLV.add(kTLVType_PublicKey,384,NULL);                // create blank PublicKey TLV with space for 384 bytes
-
-      if(srp==NULL)                                                                 // create instance of SRP (if not already created) to persist until Pairing-Setup M5 completes
-        srp=new SRP6A;
+      if(srp!=NULL){                                                               // delete any stale SRP instance before creating new one
+        delete srp;
+        srp=NULL;
+      }
+      srp=new SRP6A;                                                               // create instance of SRP to persist until Pairing-Setup M5 completes
         
       TempBuffer<Verification> verifyData;                                          // retrieve verification data (should already be stored in NVS)
       size_t len=verifyData.len();
-      nvs_get_blob(homeSpan.srpNVS,"VERIFYDATA",verifyData,&len);
+      if(nvs_get_blob(homeSpan.srpNVS,"VERIFYDATA",verifyData,&len)!=ESP_OK || len!=verifyData.len()){
+        LOG0("\n*** ERROR: Invalid or missing Pair-Setup verification data\n\n");
+        responseTLV.add(kTLVType_Error,tagError_Unknown);
+        tlvRespond(responseTLV);
+        resetPairSetup();
+        return(0);
+      }
 
+      auto itPublicKey=responseTLV.add(kTLVType_PublicKey,384,NULL);                // create blank PublicKey TLV with space for 384 bytes
       responseTLV.add(kTLVType_Salt,16,verifyData.get()->salt);                     // write Salt from verification data into TLV
       
       srp->createPublicKey(verifyData,*itPublicKey);                                // create accessory Public Key from stored verification data and write result into PublicKey TLV
@@ -399,6 +443,14 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
 
       responseTLV.add(kTLVType_State,pairState_M4);                     // set State=<M4>
 
+      if(srp==NULL){
+        LOG0("\n*** ERROR: No active SRP session for Pair-Setup M3\n\n");
+        responseTLV.add(kTLVType_Error,tagError_Unknown);
+        tlvRespond(responseTLV);
+        resetPairSetup();
+        return(0);
+      }
+
       auto itPublicKey=iosTLV.find(kTLVType_PublicKey);
       auto itClientProof=iosTLV.find(kTLVType_Proof);
 
@@ -406,7 +458,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
         LOG0("\n*** ERROR: One or both of the required 'PublicKey' and 'Proof' TLV records for this step is bad or missing\n\n");
         responseTLV.add(kTLVType_Error,tagError_Unknown);               // set Error=Unknown (there is no specific error type for missing/bad TLV data)
         tlvRespond(responseTLV);                                        // send response to client
-        pairStatus=pairState_M1;                                        // reset pairStatus to first step of unpaired
+        resetPairSetup();
         return(0);
       };
 
@@ -414,7 +466,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
         LOG0("\n*** ERROR: Invalid `PublicKey`\n\n");
         responseTLV.add(kTLVType_Error,tagError_Authentication);              // set Error=Authentication
         tlvRespond(responseTLV);                                              // send response to client
-        pairStatus=pairState_M1;                                              // reset pairStatus to first step of unpaired
+        resetPairSetup();
         return(0);        
       }
 
@@ -422,7 +474,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
         LOG0("\n*** ERROR: SRP Proof Verification Failed\n\n");
         responseTLV.add(kTLVType_Error,tagError_Authentication);              // set Error=Authentication
         tlvRespond(responseTLV);                                              // send response to client
-        pairStatus=pairState_M1;                                              // reset pairStatus to first step of unpaired
+        resetPairSetup();
         return(0);        
       };
 
@@ -441,13 +493,21 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
 
       responseTLV.add(kTLVType_State,pairState_M6);                     // set State=<M6>
 
+      if(srp==NULL){
+        LOG0("\n*** ERROR: No active SRP session for Pair-Setup M5\n\n");
+        responseTLV.add(kTLVType_Error,tagError_Unknown);
+        tlvRespond(responseTLV);
+        resetPairSetup();
+        return(0);
+      }
+
       auto itEncryptedData=iosTLV.find(kTLVType_EncryptedData);
 
       if(iosTLV.len(itEncryptedData)<=crypto_aead_chacha20poly1305_IETF_ABYTES){            
         LOG0("\n*** ERROR: Required 'EncryptedData' TLV record for this step is bad or missing\n\n");
         responseTLV.add(kTLVType_Error,tagError_Unknown);               // set Error=Unknown (there is no specific error type for missing/bad TLV data)
         tlvRespond(responseTLV);                                        // send response to client
-        pairStatus=pairState_M1;                                        // reset pairStatus to first step of unpaired
+        resetPairSetup();
         return(0);
       };
 
@@ -471,7 +531,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
         LOG0("\n*** ERROR: Exchange-Request Authentication Failed\n\n");
         responseTLV.add(kTLVType_Error,tagError_Authentication);        // set Error=Authentication
         tlvRespond(responseTLV);                                        // send response to client
-        pairStatus=pairState_M1;                                        // reset pairStatus to first step of unpaired
+        resetPairSetup();
         return(0);        
       }
 
@@ -489,7 +549,7 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
         LOG0("\n*** ERROR: One or more of required 'Identifier,' 'PublicKey,' and 'Signature' TLV records for this step is bad or missing\n\n");
         responseTLV.add(kTLVType_Error,tagError_Unknown);               // set Error=Unknown (there is no specific error type for missing/bad TLV data)
         tlvRespond(responseTLV);                                        // send response to client
-        pairStatus=pairState_M1;                                        // reset pairStatus to first step of unpaired
+        resetPairSetup();
         return(0);
       };
 
@@ -509,11 +569,17 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
         LOG0("\n*** ERROR: LPTK Signature Verification Failed\n\n");
         responseTLV.add(kTLVType_Error,tagError_Authentication);        // set Error=Authentication
         tlvRespond(responseTLV);                                        // send response to client
-        pairStatus=pairState_M1;                                        // reset pairStatus to first step of unpaired
+        resetPairSetup();
         return(0);                
       }
 
-      addController(*itIdentifier,*itPublicKey,true);                   // save Pairing ID and LTPK for this Controller with admin privileges
+      tagError err=addController(*itIdentifier,*itPublicKey,true);       // save Pairing ID and LTPK for this Controller with admin privileges
+      if(err!=tagError_None){
+        responseTLV.add(kTLVType_Error,err);
+        tlvRespond(responseTLV);
+        resetPairSetup();
+        return(0);
+      }
 
       // Now perform the above steps in reverse to securely transmit the AccessoryLTPK to the Controller (HAP Section 5.6.6.2)
 
@@ -551,10 +617,11 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
       
       tlvRespond(responseTLV);                              // send response to client
 
-      delete srp;                                           // delete SRP - no longer needed once pairing is completed
-      srp=NULL;                                             // reset to NULL
+      resetPairSetup();                                     // delete SRP and reset Pair-Setup state
 
-      mdns_service_txt_item_set("_hap","_tcp","sf","0");    // broadcast new status
+      if(homeSpan.additionalPairing && homeSpan.additionalPairingAutoClose)
+        homeSpan.additionalPairing=false;                   // close optional additional Pair-Setup window
+      homeSpan.updatePairingMDNS();                         // broadcast updated pairing status
       
       LOG1("\n*** ACCESSORY PAIRED! ***\n");
 
@@ -643,7 +710,13 @@ int HAPClient::postPairVerifyURL(uint8_t *content, size_t len){
       TempBuffer<uint8_t> subPack(subTLV.pack_size());                                                    // create sub-TLV by packing Identifier and Signature TLV records together
       subTLV.pack(subPack);                                
 
-      crypto_scalarmult_curve25519(temp.sharedCurveKey,secretCurveKey,temp.iosCurveKey);                  // generate Shared-Secret Curve25519 Key from Accessory's Curve25519 Secret Key and Controller's Curve25519 Public Key
+      if(crypto_scalarmult_curve25519(temp.sharedCurveKey,secretCurveKey,temp.iosCurveKey)!=0){             // reject low-order Curve25519 public keys
+        LOG0("\n*** ERROR: Invalid Curve25519 PublicKey\n\n");
+        responseTLV.add(kTLVType_State,pairState_M2);
+        responseTLV.add(kTLVType_Error,tagError_Authentication);
+        tlvRespond(responseTLV);
+        return(0);
+      }
 
       createHKDF(temp.sessionKey,temp.sharedCurveKey,crypto_box_PUBLICKEYBYTES,"Pair-Verify-Encrypt-Salt","Pair-Verify-Encrypt-Info");   // create Session Curve25519 Key from Shared-Secret Curve25519 Key using HKDF-SHA-512  
 
@@ -800,6 +873,14 @@ int HAPClient::postPairingsURL(uint8_t *content, size_t len){
         tlvRespond(responseTLV);
         return(0);
       }
+
+      uint8_t perm=itPermissions->getVal();
+      if(perm>1){
+        LOG0("\n*** ERROR: Invalid 'Permissions' value: %d\n\n",perm);
+        responseTLV.add(kTLVType_Error,tagError_Unknown);
+        tlvRespond(responseTLV);
+        return(0);
+      }
       
       if(!cPair->admin){
         LOG0("\n*** ERROR: Controller making request does not have admin privileges to add/update other Controllers\n\n");
@@ -808,7 +889,7 @@ int HAPClient::postPairingsURL(uint8_t *content, size_t len){
         return(0);
       } 
              
-      tagError err=addController(*itIdentifier,*itPublicKey,itPermissions->getVal());
+      tagError err=addController(*itIdentifier,*itPublicKey,perm);
       if(err!=tagError_None)
         responseTLV.add(kTLVType_Error,err);
       
@@ -928,6 +1009,12 @@ int HAPClient::getCharacteristicsURL(char *urlBuf){
   for(int i=0;i<len;i++)
     if(urlBuf[i]==',')
       numIDs++;
+
+  if(numIDs>256){                   // reject malicious oversized ID lists
+    badRequestError();
+    LOG0("\n*** ERROR: Too many Characteristic IDs requested (%d > 256)\n\n",numIDs);
+    return(0);
+  }
   
   TempBuffer<char *> ids(numIDs);   // reserve space for number of IDs found
   int flags=GET_VALUE|GET_AID;      // flags indicating which characteristic fields to include in response (HAP Table 6-13)
@@ -1054,7 +1141,7 @@ int HAPClient::putPrepareURL(char *json){
     sscanf(cBuf+strlen(ttlToken),"%lu",&ttl);
 
   if((cBuf=strstr(json,pidToken)))
-    sscanf(cBuf+strlen(ttlToken),"%llu",&pid);
+    sscanf(cBuf+strlen(pidToken),"%llu",&pid);
 
   StatusCode status=StatusCode::OK;
 
@@ -1117,18 +1204,24 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
     hapOut << "\r\n";
   }
     
-  hapOut << "<html><head><meta charset=\"utf-8\"><title>" << homeSpan.displayName << "</title>\n";
+  hapOut << "<html><head><meta charset=\"utf-8\"><title>" << Utils::escapeHTML(homeSpan.displayName).c_str() << "</title>\n";
 
   if(homeSpan.webLog.faviconURL)
     hapOut << "<link rel=\"icon\" href=\"" << homeSpan.webLog.faviconURL << "\" type=\"image/png\" />\n";
     
-  hapOut << "<style>body {background-color:lightblue;} th, td {padding-right: 10px; padding-left: 10px; border:1px solid black;}" << homeSpan.webLog.css.c_str() << "</style></head>\n";
-  hapOut << "<body class=\"body bod1\"><h2>" << homeSpan.displayName << "</h2>\n";
+  if(homeSpan.webLog.cssIsURI){
+    if(homeSpan.webLog.css.length()>0)
+      hapOut << "<link rel=\"stylesheet\" href=\"" << Utils::escapeHTML(homeSpan.webLog.css.c_str()).c_str() << "\" type=\"text/css\" />\n";
+    hapOut << "</head>\n";
+  } else {
+    hapOut << "<style>body {background-color:lightblue;} th, td {padding-right: 10px; padding-left: 10px; border:1px solid black;}" << homeSpan.webLog.css.c_str() << "</style></head>\n";
+  }
+  hapOut << "<body class=\"body bod1\"><h2>" << Utils::escapeHTML(homeSpan.displayName).c_str() << "</h2>\n";
   
   hapOut << "<table class=\"infoTable tab1\">\n";
   hapOut << "<tr><td>Up Time:</td><td>" << uptime << "</td></tr>\n";
   hapOut << "<tr><td>Current Time:</td><td>" << clocktime << "</td></tr>\n";
-  hapOut << "<tr><td>Boot Time:</td><td>" << homeSpan.webLog.bootTime << "</td></tr>\n"; 
+  hapOut << "<tr><td>Boot Time:</td><td>" << Utils::escapeHTML(homeSpan.webLog.bootTime).c_str() << "</td></tr>\n";
   hapOut << "<tr><td>Reset Reason:</td><td>" << Utils::resetReason() << " (" << esp_reset_reason() << ")</td></tr>\n";
 
   if(homeSpan.compileTime)
@@ -1138,7 +1231,7 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
     hapOut << "<tr><td>WiFi Disconnects:</td><td>" << homeSpan.connected/2 << "</td></tr>\n";
     hapOut << "<tr><td>WiFi Signal:</td><td>" << (WiFi.getBand()==1?"2.4 GHz @ ":"5.0 GHz @ ") << (int)WiFi.RSSI() << " dBm</td></tr>\n";
     if(homeSpan.bssidNames.count(WiFi.BSSIDstr().c_str()))
-      hapOut << "<tr><td>BSSID:</td><td>" << WiFi.BSSIDstr().c_str() << " \"" << homeSpan.bssidNames[WiFi.BSSIDstr().c_str()].c_str() << "\"" << "</td></tr>\n";
+      hapOut << "<tr><td>BSSID:</td><td>" << WiFi.BSSIDstr().c_str() << " \"" << Utils::escapeHTML(homeSpan.bssidNames[WiFi.BSSIDstr().c_str()].c_str()).c_str() << "\"" << "</td></tr>\n";
     else
       hapOut << "<tr><td>BSSID:</td><td>" << WiFi.BSSIDstr().c_str() << "</td></tr>\n";
     hapOut << "<tr><td>WiFi Local IPv4:</td><td>" << WiFi.localIP().toString().c_str() << "</td></tr>\n";
@@ -1155,7 +1248,7 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
   hapOut << "<tr><td>Arduino-ESP Version:</td><td>" << ARDUINO_ESP_VERSION << "</td></tr>\n";
   hapOut << "<tr><td>ESP-IDF Version:</td><td>" << ESP_IDF_VERSION_MAJOR << "." << ESP_IDF_VERSION_MINOR << "." << ESP_IDF_VERSION_PATCH << "</td></tr>\n";
   hapOut << "<tr><td>HomeSpan Version:</td><td>" << HOMESPAN_VERSION << "</td></tr>\n";
-  hapOut << "<tr><td>Sketch Version:</td><td>" << homeSpan.getSketchVersion() << "</td></tr>\n"; 
+  hapOut << "<tr><td>Sketch Version:</td><td>" << Utils::escapeHTML(homeSpan.getSketchVersion()).c_str() << "</td></tr>\n";
   hapOut << "<tr><td>Sodium Version:</td><td>" << sodium_version_string() << " Lib " << sodium_library_version_major() << "." << sodium_library_version_minor() << "</td></tr>\n"; 
 
   #if MBEDTLS_VERSION_MAJOR < 4
@@ -1173,7 +1266,9 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
 
   if(homeSpan.weblogCallback){
     String usrString;
+    readLock.unlock();
     homeSpan.weblogCallback(usrString); // Callback to add user-defined html in top table.
+    readLock.lock();
     hapOut << usrString.c_str();    
   }
     
@@ -1212,12 +1307,99 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
       else
         sprintf(clocktime,"Unknown");        
       
-      hapOut << "<tr><td>" << i+1 << "</td><td>" << uptime << "</td><td>" << clocktime << "</td><td>" << homeSpan.webLog.log[index].clientIP.c_str() << "</td><td>" << homeSpan.webLog.log[index].message << "</td></tr>\n";
+      hapOut << "<tr><td>" << i+1 << "</td><td>" << uptime << "</td><td>" << clocktime << "</td><td>" << Utils::escapeHTML(homeSpan.webLog.log[index].clientIP).c_str() << "</td><td>" << Utils::escapeHTML(homeSpan.webLog.log[index].message).c_str() << "</td></tr>\n";
     }
     hapOut << "</table>\n";
   }
  
   hapOut << "</body></html>\n";
+  hapOut.flush();
+
+  if(hapClient){
+    hapClient->client.stop();
+    delay(1);
+    LOG2("------------ SENT! --------------\n");
+  }
+}
+
+//////////////////////////////////////
+
+void HAPClient::getStatusJSON(HAPClient *hapClient, void (*callBack)(const char *, void *), void *user_data){
+
+  std::shared_lock readLock(homeSpan.webLog.mux);
+
+  uint64_t uptimeSec=esp_timer_get_time()/1000000ULL;
+
+  if(hapClient)
+    LOG2("\n>>>>>>>>>> %s >>>>>>>>>>\n",hapClient->client.remoteIP().toString().c_str());
+
+  hapOut.setHapClient(hapClient).setLogLevel(2).setCallback(callBack).setCallbackUserData(user_data);
+
+  if(!callBack)
+    hapOut << "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n\r\n";
+
+  auto [ stat, statTime] = homeSpan.getStatus();
+  int adminControllers=HAPClient::nAdminControllers();
+  boolean paired=adminControllers>0;
+  boolean additionalPairing=homeSpan.getAdditionalPairing();
+  boolean ethernet=homeSpan.ethernetEnabled;
+  String ipStr=ethernet?ETH.localIP().toString():WiFi.localIP().toString();
+  String ipv6Str=ethernet?homeSpan.getUniqueLocalIPv6(ETH).toString():homeSpan.getUniqueLocalIPv6(WiFi).toString();
+  String bssidStr=ethernet?String(""):WiFi.BSSIDstr();
+  int rssi=ethernet?0:(int)WiFi.RSSI();
+
+  char idfVersion[24];
+  sprintf(idfVersion,"%d.%d.%d",ESP_IDF_VERSION_MAJOR,ESP_IDF_VERSION_MINOR,ESP_IDF_VERSION_PATCH);
+
+  hapOut << "{\"displayName\":\"" << Utils::escapeJSONString(homeSpan.displayName).c_str() << "\"";
+  hapOut << ",\"modelName\":\"" << Utils::escapeJSONString(homeSpan.modelName).c_str() << "\"";
+  hapOut << ",\"hostName\":\"" << Utils::escapeJSONString(homeSpan.hostName).c_str() << "\"";
+  hapOut << ",\"homeSpanVersion\":\"" << Utils::escapeJSONString(HOMESPAN_VERSION).c_str() << "\"";
+  hapOut << ",\"sketchVersion\":\"" << Utils::escapeJSONString(homeSpan.getSketchVersion()).c_str() << "\"";
+  hapOut << ",\"arduinoEspVersion\":\"" << Utils::escapeJSONString(ARDUINO_ESP_VERSION).c_str() << "\"";
+  hapOut << ",\"idfVersion\":\"" << Utils::escapeJSONString(idfVersion).c_str() << "\"";
+  hapOut << ",\"board\":\"" << Utils::escapeJSONString(ARDUINO_BOARD).c_str() << "\"";
+  hapOut << ",\"uptimeSec\":" << (unsigned long long)uptimeSec;
+  hapOut << ",\"bootTime\":\"" << Utils::escapeJSONString(homeSpan.webLog.bootTime).c_str() << "\"";
+  hapOut << ",\"resetReason\":\"" << Utils::escapeJSONString(Utils::resetReason()).c_str() << "\"";
+  hapOut << ",\"status\":\"" << Utils::escapeJSONString(homeSpan.statusString(stat)).c_str() << "\"";
+  hapOut << ",\"statusCode\":" << (int)stat;
+  hapOut << ",\"statusDurationSec\":" << statTime;
+  hapOut << ",\"interface\":\"" << (ethernet?"Ethernet":"WiFi") << "\"";
+  hapOut << ",\"ip\":\"" << Utils::escapeJSONString(ipStr.c_str()).c_str() << "\"";
+  hapOut << ",\"ipv6\":\"" << Utils::escapeJSONString(ipv6Str.c_str()).c_str() << "\"";
+  hapOut << ",\"rssi\":" << rssi;
+  hapOut << ",\"bssid\":\"" << Utils::escapeJSONString(bssidStr.c_str()).c_str() << "\"";
+  hapOut << ",\"disconnects\":" << (homeSpan.connected/2);
+  hapOut << ",\"paired\":" << (paired?"true":"false");
+  hapOut << ",\"additionalPairing\":" << (additionalPairing?"true":"false");
+  hapOut << ",\"adminControllers\":" << adminControllers;
+  hapOut << ",\"totalControllers\":" << (int)HAPClient::controllerList.size();
+  hapOut << ",\"activeClients\":" << (int)homeSpan.hapList.size();
+  hapOut << ",\"accessoriesCount\":" << (int)homeSpan.Accessories.size();
+  hapOut << ",\"configNumber\":" << homeSpan.hapConfig.configNumber;
+  hapOut << ",\"freeHeapInternal\":" << (int)heap_caps_get_free_size(MALLOC_CAP_DEFAULT|MALLOC_CAP_INTERNAL);
+  hapOut << ",\"freeHeapPSRAM\":" << (int)heap_caps_get_free_size(MALLOC_CAP_DEFAULT|MALLOC_CAP_SPIRAM);
+  hapOut << ",\"logs\":[";
+
+  if(homeSpan.webLog.maxEntries>0){
+    int lastIndex=homeSpan.webLog.nEntries-homeSpan.webLog.maxEntries;
+    if(lastIndex<0)
+      lastIndex=0;
+    boolean first=true;
+    for(int i=homeSpan.webLog.nEntries-1;i>=lastIndex;i--){
+      int index=i%homeSpan.webLog.maxEntries;
+      if(!first)
+        hapOut << ",";
+      first=false;
+      hapOut << "{\"entry\":" << (i+1)
+             << ",\"uptimeSec\":" << (unsigned long long)(homeSpan.webLog.log[index].upTime/1000000ULL)
+             << ",\"clientIP\":\"" << Utils::escapeJSONString(homeSpan.webLog.log[index].clientIP).c_str()
+             << "\",\"message\":\"" << Utils::escapeJSONString(homeSpan.webLog.log[index].message).c_str() << "\"}";
+    }
+  }
+
+  hapOut << "]}";
   hapOut.flush();
 
   if(hapClient){
@@ -1245,7 +1427,7 @@ void HAPClient::checkTimedWrites(){
 
   auto tw=homeSpan.TimedWrites.begin();
   while(tw!=homeSpan.TimedWrites.end()){
-    if(cTime>tw->second){                                             // timer has expired
+    if((int32_t)(cTime - tw->second) > 0){                             // timer has expired (wraparound-safe)
        LOG2("Removing PID=%llu  ALARM=%lu\n",tw->first,tw->second);
        tw=homeSpan.TimedWrites.erase(tw);
       }
@@ -1450,7 +1632,7 @@ void HAPClient::removeController(uint8_t *id){
     
     tearDown(NULL);                                              // teardown all remaining connections
     controllerList.clear();                                      // remove all remaining Controllers
-    mdns_service_txt_item_set("_hap","_tcp","sf","1");           // set Status Flag = 1 (Table 6-8)
+    homeSpan.updatePairingMDNS();                                // update Status Flag (Table 6-8)
     homeSpan.resetStatus();                                      // reset hsStatus and StatusLED
     if(homeSpan.pairCallback)                                    // if set, invoke user-defined Pairing Callback to indicate device has been un-paired
       homeSpan.pairCallback(false);    
@@ -1466,6 +1648,10 @@ void HAPClient::tearDown(uint8_t *id){
   for(HAPClient &hc : homeSpan.hapList){
     if(id==NULL || (hc.cPair && !memcmp(id,hc.cPair->ID,hap_controller_IDBYTES))){
       LOG1("*** Terminating Client #%d\n",hc.clientNumber);
+      hc.cPair=NULL;
+      sodium_memzero(&hc.temp,sizeof(hc.temp));
+      sodium_memzero(hc.a2cKey,sizeof(hc.a2cKey));
+      sodium_memzero(hc.c2aKey,sizeof(hc.c2aKey));
       hc.client.stop();
     }
   }
@@ -1545,6 +1731,11 @@ HapOut::HapStreamBuffer::HapStreamBuffer(){
   hash=(uint8_t *)heap_caps_malloc(crypto_hash_sha512_BYTES,caps);                            // space for SHA-512 hash output
   ctx = (crypto_hash_sha512_state *)heap_caps_malloc(sizeof(crypto_hash_sha512_state),caps);  // space for hash context
   
+  if(!buffer || !encBuf || !hash || !ctx){
+    Serial.printf("\n\n*** FATAL ERROR: Unable to allocate memory for HapStreamBuffer.  Program Halting.\n\n");
+    while(1);
+  }
+
   crypto_hash_sha512_init(ctx);             // initialize context 
   setp(buffer, buffer+bufSize-1);           // assign buffer pointers
 }
@@ -1623,6 +1814,8 @@ int HapOut::HapStreamBuffer::sync(){
   logLevel=255;
   hapClient=NULL;
   enablePrettyPrint=false;
+  inQuotes=false;
+  escaped=false;
   byteCount=0;
   indent=0;
   
@@ -1642,34 +1835,57 @@ int HapOut::HapStreamBuffer::sync(){
 
 void HapOut::HapStreamBuffer::printFormatted(char *buf, size_t nChars, size_t nsp){
   
-  for(int i=0;i<nChars;i++){
-    switch(buf[i]){
+  for(size_t i=0;i<nChars;i++){
+    char c=buf[i];
+
+    if(inQuotes){
+      Serial.printf("%c",c);
+      if(escaped)
+        escaped=false;
+      else if(c=='\\')
+        escaped=true;
+      else if(c=='"')
+        inQuotes=false;
+      continue;
+    }
+
+    if(c=='"'){
+      inQuotes=true;
+      escaped=false;
+      Serial.printf("%c",c);
+      continue;
+    }
+
+    switch(c){
       
       case '{':
       case '[':
-        Serial.printf("%c\n",buf[i]);
+        Serial.printf("%c\n",c);
         indent+=nsp;
-        for(int j=0;j<indent;j++)
+        for(size_t j=0;j<indent;j++)
           Serial.printf(" ");
         break;
 
       case '}':
       case ']':
         Serial.printf("\n");
-        indent-=nsp;
-        for(int j=0;j<indent;j++)
+        if(indent >= nsp)
+          indent-=nsp;
+        else
+          indent=0;
+        for(size_t j=0;j<indent;j++)
           Serial.printf(" ");
-        Serial.printf("%c",buf[i]);
+        Serial.printf("%c",c);
         break;
 
       case ',':
-        Serial.printf("%c\n",buf[i]);
-        for(int j=0;j<indent;j++)
+        Serial.printf("%c\n",c);
+        for(size_t j=0;j<indent;j++)
           Serial.printf(" ");
         break;
 
       default:
-        Serial.printf("%c",buf[i]);           
+        Serial.printf("%c",c);
     }
   }
 }

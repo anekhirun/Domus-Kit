@@ -159,7 +159,7 @@ class Controller {
     size_t olen;
     TempBuffer<char> tBuf(256);
     mbedtls_base64_encode((uint8_t *)tBuf.get(),256,&olen,(uint8_t *)this,sizeof(struct Controller));
-    asprintf(buf,tBuf.get());
+    asprintf(buf,"%s",tBuf.get());
     return(*buf);
   }
 
@@ -225,19 +225,21 @@ struct SpanWebLog{                            // optional web status/log data
   char *faviconURL=NULL;                      // optional URL for favicon PNG image
   uint32_t waitTime=120000;                   // number of milliseconds to wait for initial connection to time server
   String css="";                              // optional user-defined style sheet for web log
+  boolean cssIsURI=false;                     // flag indicating css contains an external stylesheet URI
   std::shared_mutex mux;                      // shared read/write lock
     
   struct log_t {                              // log entry type
     uint64_t upTime;                          // number of seconds since booting
     struct tm clockTime;                      // clock time
     char *message;                            // pointers to log entries of arbitrary size
-    String clientIP;                          // IP address of client making request (or "0.0.0.0" if not applicable)
+    char clientIP[64];                        // IP address of client making request (or "0.0.0.0" if not applicable)
   } *log=NULL;                                // array of log entries 
 
   void init(uint16_t maxEntries, const char *serv, const char *tz, const char *url);
   static void initTime(void *args);  
   void vLog(boolean sysMsg, const char *fmr, va_list ap);
   int check(const char *uri);
+  boolean checkJSON(const char *uri);
 };
 
 ///////////////////////////////
@@ -276,11 +278,11 @@ class Span{
   friend class HAPClient;
   friend void init();
   
-  char *displayName;                            // display name for this device - broadcast as part of Bonjour MDNS
-  char *hostNameBase;                           // base of hostName of this device - full host name broadcast by Bonjour MDNS will have 6-byte accessoryID as well as '.local' automatically appended
+  char *displayName = NULL;                     // display name for this device - broadcast as part of Bonjour MDNS
+  char *hostNameBase = NULL;                    // base of hostName of this device - full host name broadcast by Bonjour MDNS will have 6-byte accessoryID as well as '.local' automatically appended
   char *hostNameSuffix=NULL;                    // optional "suffix" of hostName of this device.  If specified, will be used as the hostName suffix instead of the 6-byte accessoryID
   char *hostName=NULL;                          // derived full hostname
-  char *modelName;                              // model name of this device - broadcast as Bonjour field "md" 
+  char *modelName = NULL;                       // model name of this device - broadcast as Bonjour field "md"
   char category[3]="";                          // category ID of primary accessory - broadcast as Bonjour field "ci" (HAP Section 13)
   unsigned long snapTime;                       // current time (in millis) snapped before entering Service loops() or updates()
   boolean isInitialized=false;                  // flag indicating HomeSpan has been initialized
@@ -294,11 +296,13 @@ class Span{
   uint8_t rebootCount=0;                        // counts number of times device was rebooted (used in optional Reboot callback)
   uint32_t rebootCallbackTime;                  // length of time to wait (in milliseconds) before calling optional Reboot callback
   boolean ethernetEnabled=false;                // flag to indicate whether Ethernet is being used instead of WiFi
+  boolean ethernetForced=false;                 // flag to indicate useEthernet() was explicitly called
+  boolean ethernetStarted=false;                // flag to indicate Ethernet interface has started
   boolean initialPollingCompleted=false;        // flag to indicate whether polling task has initially completed
   boolean forceConfigIncrement=false;           // flag to indicate whether configuration number (MDNS C# value) should be incremented even if database config has not changed
   char *compileTime=NULL;                       // optional compile time string --- can be set with call to setCompileTime()
   HS_STATUS hsStatus=HS_INITIAL_SETUP;          // current HomeSpan status
-  uint32_t hsStatusTime;                        // timestamp (in seconds) of latest recent HomeSpan status update
+  uint64_t hsStatusTime=0;                      // timestamp (in seconds) of latest recent HomeSpan status update
   std::shared_mutex hsStatusMux;                // shared read/write lock
    
   nvs_handle charNVS;                           // handle for non-volatile-storage of Characteristics data
@@ -343,17 +347,23 @@ class Span{
   void (*pollingCallback)()=NULL;                             // optional callback when polling task reaching initial completion (only called once)
   void (*getCharacteristicsCallback)(const char *)=NULL;      // optional callback function to invoke every time HomeKit sends a getCharacteristics request
   
-  NetworkServer *hapServer;                         // pointer to the HAP Server connection
-  Blinker *statusLED;                               // indicates HomeSpan status
+  NetworkServer *hapServer = NULL;                 // pointer to the HAP Server connection
+  Blinker *statusLED = NULL;                       // indicates HomeSpan status
   Blinkable *statusDevice = NULL;                   // the device used for the Blinker
   PushButton *controlButton = NULL;                 // controls HomeSpan configuration and resets
   Network_HS network;                               // configures WiFi and Setup Code via either serial monitor or temporary Access Point
   SpanWebLog webLog;                                // optional web status/log
   TaskHandle_t pollTaskHandle = NULL;               // optional task handle to use for poll() function
-  TaskHandle_t loopTaskHandle;                      // Arduino Loop Task handle
+  TaskHandle_t loopTaskHandle = NULL;               // Arduino Loop Task handle
   boolean verboseWifiReconnect = true;              // set to false to not print WiFi reconnect attempts messages
   std::shared_mutex pollMutex;                      // mutex lock for poll task
   hsWatchdogTimer hsWDT;                            // general homeSpan watchdog timer
+  boolean mdnsStarted = false;                      // flag indicating MDNS service has started
+  boolean additionalPairing = false;                // flag indicating additional Pair-Setup window is open
+  boolean additionalPairingAutoClose = true;        // flag indicating additional Pair-Setup window closes after pairing
+  uint32_t additionalPairingTimeoutMs = 0;          // timeout for additional Pair-Setup window (0=no timeout)
+  unsigned long additionalPairingStartMs = 0;       // timestamp when additional Pair-Setup window was opened
+  void updatePairingMDNS();                         // updates MDNS "sf" status flag based on pairing state
     
   SpanOTA spanOTA;                                  // manages OTA process
   SpanConfig hapConfig;                             // track configuration changes to the HAP Accessory database; used to increment the configuration number (c#) when changes found
@@ -387,6 +397,8 @@ class Span{
   boolean updateCharacteristics(char *buf, SpanBufVec &pVec);       // parses PUT /characteristics JSON request and updates referenced characteristics; returns true on success, false on fail
 
   static boolean invalidUUID(const char *uuid){
+    if(uuid==NULL)
+      return(true);
     int x=0;
     sscanf(uuid,"%*8[0-9a-fA-F]%n",&x);       // check for short-form of UUID
     if(strlen(uuid)==x && uuid[0]!='0')
@@ -395,7 +407,7 @@ class Span{
     return(strlen(uuid)!=36 || x!=36);
   }
 
-  QueueHandle_t networkEventQueue;                         // queue to transmit network events from callback thread to HomeSpan thread
+  QueueHandle_t networkEventQueue = NULL;                  // queue to transmit network events from callback thread to HomeSpan thread
   void networkCallback(const arduino_event_t &event);      // network event handler (works for WiFi as well as Ethernet)
 
   void init();    // performs all late-stage initializations needed
@@ -438,7 +450,7 @@ class Span{
   Span& setStatusDevice(Blinkable *sDev){statusDevice=sDev;return(*this);}               // sets Status Device to a generic Blinkable object
   
   Span& setStatusAutoOff(uint16_t duration){autoOffLED=duration;return(*this);}          // sets Status LED auto off (seconds)  
-  int getStatusPin(){return(statusLED->getPin());}                                       // get Status Pin (returns -1 if undefined)
+  int getStatusPin(){return(statusLED?statusLED->getPin():(statusDevice?statusDevice->getPin():-1));}   // get Status Pin (returns -1 if undefined)
   void refreshStatusDevice(){if(statusLED)statusLED->refresh();}                         // refreshes state of Status LED
 
   Span& setApSSID(const char *ssid){network.apSSID=ssid;return(*this);}                  // sets Access Point SSID
@@ -464,18 +476,20 @@ class Span{
   Span& setStatusCallback(void (*f)(HS_STATUS status)){statusCallback=f;return(*this);}  // sets an optional user-defined function to call when HomeSpan status changes
   const char* statusString(HS_STATUS s);                                                 // returns char string for HomeSpan status change messages
   Span& setPairingCode(const char *s, boolean progCall=true);                            // sets the Pairing Code - use is NOT recommended.  Use 'S' from CLI instead
+  Span& setAdditionalPairing(boolean enable=true, uint32_t timeoutSec=0, boolean closeOnPair=true);  // opens/closes optional additional Pair-Setup window
+  boolean getAdditionalPairing();                                                        // returns true if additional Pair-Setup window is open, auto-expiring if needed
   void deleteStoredValues(){processSerialCommand("V");}                                  // deletes stored Characteristic values from NVS
   Span& resetIID(uint32_t newIID);                                                       // resets the IID count for the current Accessory to start at newIID
   Span& setControllerCallback(void (*f)()){controllerCallback=f;return(*this);}          // sets an optional user-defined function to call whenever a Controller is added/removed
   Span& setWifiBegin(void (*f)(const char *, const char *)){wifiBegin=f;return(*this);}  // sets an optional user-defined function to over-ride WiFi.begin() with additional logic
   Span& setPollingCallback(void (*f)()){pollingCallback=f;return(*this);}                // sets an optional user-defined function to call upon INITIAL completion of the polling task (only called once)
-  Span& useEthernet(){ethernetEnabled=true;return(*this);}                               // force use of Ethernet instead of WiFi, even if ETH not called or Ethernet card not detected
+  Span& useEthernet(){ethernetForced=true;ethernetEnabled=true;return(*this);}          // force use of Ethernet instead of WiFi, even if ETH not called or Ethernet card not detected
   boolean usingEthernet(){return(ethernetEnabled);}                                      // returns true if Ethernet is being used, else false if WiFi is being used
   Span& forceNewConfigNumber(){forceConfigIncrement=true;return(*this);}                 // force configuration increment when updateDatabase() is called even if database has not changed 
 
   Span& setGetCharacteristicsCallback(void (*f)(const char *)){getCharacteristicsCallback=f;return(*this);}                    // sets an optional callback called whenever HomeKit sends a getCharacteristics request
-  Span& setHostNameSuffix(const char *suffix){asprintf(&hostNameSuffix,"%s",suffix);return(*this);}                            // sets the hostName suffix to be used instead of the 6-byte AccessoryID
-  Span& setCompileTime(const char *compTime=__DATE__ " " __TIME__){asprintf(&compileTime,"%s",compTime);return(*this);}        // sets the compile time to compTime; default is to use compiler-provided date/time
+  Span& setHostNameSuffix(const char *suffix){free(hostNameSuffix);hostNameSuffix=NULL;asprintf(&hostNameSuffix,"%s",suffix);return(*this);}          // sets the hostName suffix to be used instead of the 6-byte AccessoryID
+  Span& setCompileTime(const char *compTime=__DATE__ " " __TIME__){free(compileTime);compileTime=NULL;asprintf(&compileTime,"%s",compTime);return(*this);}  // sets the compile time to compTime; default is to use compiler-provided date/time
  
   int enableOTA(boolean auth=true, boolean safeLoad=true){return(spanOTA.init(auth, safeLoad, NULL));}   // enables Over-the-Air updates, with (auth=true) or without (auth=false) authorization password  
   int enableOTA(const char *pwd, boolean safeLoad=true){return(spanOTA.init(true, safeLoad, pwd));}      // enables Over-the-Air updates, with custom authorization password (overrides any password stored with the 'O' command)
@@ -494,10 +508,20 @@ class Span{
     va_end(ap);    
   }
 
-  Span& setWebLogCSS(const char *css){webLog.css="\n" + String(css) + "\n";return(*this);}
+  Span& setWebLogCSS(const char *css, boolean isURI=false){
+    if(isURI){
+      webLog.cssIsURI=true;
+      webLog.css=css?String(css):String("");
+    } else {
+      webLog.cssIsURI=false;
+      webLog.css=css?("\n" + String(css) + "\n"):String("");
+    }
+    return(*this);
+  }
   Span& setWebLogCallback(void (*f)(String &)){weblogCallback=f;return(*this);}
-  Span& setWebLogFavicon(const char *favicon=DEFAULT_FAVICON){asprintf(&webLog.faviconURL,"%s",favicon);return(*this);}
+  Span& setWebLogFavicon(const char *favicon=DEFAULT_FAVICON){free(webLog.faviconURL);webLog.faviconURL=NULL;asprintf(&webLog.faviconURL,"%s",favicon);return(*this);}
   void getWebLog(void (*f)(const char *, void *), void *);
+  void getWebLogJSON(void (*f)(const char *, void *), void *user_data);
   void assumeTimeAcquired(){webLog.timeInit=true;}
 
   Span& setVerboseWifiReconnect(bool verbose=true){verboseWifiReconnect=verbose;return(*this);}
@@ -553,12 +577,11 @@ class SpanAccessory{
 
   protected:
 
-  ~SpanAccessory();                                             // destructor
+  virtual ~SpanAccessory();                                     // destructor
 
   public:
 
-  void *operator new(size_t size){return(HS_MALLOC(size));}     // override new operator to use PSRAM when available
-  void operator delete(void *p){free(p);}
+  HS_NEW_DELETE
   
   SpanAccessory(uint32_t aid=0);                                // constructor
   uint32_t getAID(){return(aid);}
@@ -592,8 +615,7 @@ class SpanService{
 
   public:
   
-  void *operator new(size_t size){return(HS_MALLOC(size));}                               // override new operator to use PSRAM when available
-  void operator delete(void *p){free(p);}
+  HS_NEW_DELETE
   
   SpanService(const char *type, const char *hapName, boolean isCustom=false);             // constructor
   SpanService *setPrimary();                                                              // sets the Service Type to be primary and returns pointer to self
@@ -739,14 +761,14 @@ class SpanCharacteristic{
    
   protected:
 
-  ~SpanCharacteristic();                                      // destructor  
+  virtual ~SpanCharacteristic();                              // destructor
    
   template <typename T> void init(T val, boolean nvsStore, T min, T max){
 
     uvSet(value,val);
 
     if(nvsStore){
-      nvsKey=(char *)HS_MALLOC(16);
+      nvsKey=(char *)hs_malloc(16);
       uint16_t t;
       sscanf(type,"%hx",&t);
       sprintf(nvsKey,"%04X%08lX%03lX",t,aid,iid&0xFFF);
@@ -759,7 +781,7 @@ class SpanCharacteristic{
         }     
       } else {
         if(!nvs_get_str(homeSpan.charNVS,nvsKey,NULL,&len)){
-          value.STRING = (char *)HS_REALLOC(value.STRING,len);
+          value.STRING = (char *)hs_realloc(value.STRING,len);
           nvs_get_str(homeSpan.charNVS,nvsKey,value.STRING,&len);
         }
         else {
@@ -786,8 +808,7 @@ class SpanCharacteristic{
   public:
 
   SpanCharacteristic(HapChar *hapChar, boolean isCustom=false);                               // SpanCharacteristic constructor
-  void *operator new(size_t size){return(HS_MALLOC(size));}                                   // override new operator to use PSRAM when available
-  void operator delete(void *p){free(p);}
+  HS_NEW_DELETE
 
   template <class T=int> T getVal(){return(uvGet<T>(value));}                                 // gets the value for numeric-based Characteristics
   char *getString(){return(getStringGeneric(value));}                                         // gets the value for string-based Characteristics
@@ -818,12 +839,11 @@ class SpanCharacteristic{
     updateTime=homeSpan.snapTime;
 
     if(notify){
-      if(updateFlag!=2){                        // do not broadcast EV if update is being done in context of write-response
+      if((perms&EV) && (updateFlag!=2)){        // only broadcast notification if EV permission is set AND update is NOT being done in context of write-response
         SpanBuf sb;                             // create SpanBuf object
         sb.characteristic=this;                 // set characteristic          
         sb.status=StatusCode::OK;               // set status
-        char dummy[]="";
-        sb.val=dummy;                           // set dummy "val" so that printfNotify knows to consider this "update"
+        sb.val=(char *)"";                      // set dummy static "val" so that printfNotify knows to consider this "update"
         homeSpan.Notifications.push_back(sb);   // store SpanBuf in Notifications vector  
       }
     
@@ -918,6 +938,8 @@ class SpanUserCommand {
 
   public:
 
+  HS_NEW_DELETE
+
   SpanUserCommand(char c, const char *s, std::function<void(const char *)>);  
   SpanUserCommand(char c, const char *s, void (*f)(const char *, void *), void *arg);  
 };
@@ -958,6 +980,8 @@ class SpanPoint {
   }
   
   public:
+
+  HS_NEW_DELETE
 
   [[deprecated]]
   SpanPoint(const char *macAddress, int sendSize, int receiveSize, int queueDepth=1, boolean useAPaddress=false);  /* !!! SpanPoint is deprecated and will be removed in a future version of HomeSpan.  Please use the new SpanCast library instead. */

@@ -64,6 +64,9 @@ SRP6A::SRP6A(){
 
 SRP6A::~SRP6A(){
 
+  sodium_memzero(K, sizeof(K));
+  sodium_memzero(M1, sizeof(M1));
+
   mbedtls_mpi_free(&N);     
   mbedtls_mpi_free(&g);
   mbedtls_mpi_free(&s);
@@ -227,7 +230,7 @@ int SRP6A::verifyClientProof(const uint8_t *proof){
 
   crypto_hash_sha512(tHash,tBuf,count);               // create hash of data - this is M1V
 
-  if(!memcmp(M1,tHash,64))                            // check that client Proof M1 matches M1V
+  if(sodium_memcmp(M1,tHash,64) == 0)                 // check that client Proof M1 matches M1V
     return(1);                                        // success - proof from HAP Client is verified
     
   return(0);

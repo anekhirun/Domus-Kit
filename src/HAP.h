@@ -153,6 +153,7 @@ struct HAPClient {
   static void eventNotify(SpanBufVec &pVec, HAPClient *ignore=NULL);                   // transmits EVENT Notifications for SpanBuf objects with optional flag to ignore a specific client
 
   static void getStatusURL(HAPClient *, void (*)(const char *, void *), void *, int refreshTime=0);       // GET / status (an optional, non-HAP feature)
+  static void getStatusJSON(HAPClient *, void (*)(const char *, void *), void *);                         // GET / status?format=json (an optional, non-HAP feature)
 
   static void createHKDF(uint8_t *outputKey, uint8_t *inputKey, int inputLen, const char *salt, const char *info);    // output of HKDF is always a 32-byte key derived from an input key, a salt string, and an info string
 
@@ -178,6 +179,8 @@ class HapOut : public std::ostream {
     HAPClient *hapClient=NULL;
     int logLevel=255;                     // default is NOT to print anything
     boolean enablePrettyPrint=false;
+    boolean inQuotes=false;
+    boolean escaped=false;
     size_t byteCount=0;
     size_t indent=0;
     uint8_t *hash;
