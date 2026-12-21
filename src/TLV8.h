@@ -28,11 +28,12 @@
 #pragma once
 
 #include <Arduino.h>
-#include <sstream>
 #include <list>
 #include <memory>
 
 #include "PSRAM.h"
+
+typedef void (*TLV8WriteFn)(const uint8_t *data, size_t len, void *ctx);
 
 class tlv8_t {
   
@@ -48,7 +49,14 @@ class tlv8_t {
  
   tlv8_t(uint8_t tag, size_t len, const uint8_t* val);
   void update(size_t addLen, const uint8_t *addVal);
-  void osprint(std::ostream& os) const;
+  void osprint(TLV8WriteFn writeFn, void *ctx) const;
+
+  template <typename Writer>
+  void osprint(Writer &w) const {
+    osprint([](const uint8_t *data, size_t len, void *ctx){
+      static_cast<Writer *>(ctx)->write(data, len);
+    }, &w);
+  }
   
   operator uint8_t*() const {
     return(val.get());
@@ -138,9 +146,20 @@ class TLV8 : public std::list<tlv8_t, Mallocator<tlv8_t>> {
   void print() const {print(begin(), end());}
   void printAll() const {printAll_r("");}
 
-  void osprint(std::ostream& os, TLV8_itc it1, TLV8_itc it2) const;
-  void osprint(std::ostream& os, TLV8_itc it1) const {osprint(os, it1, std::next(it1));}
-  void osprint(std::ostream& os) const {osprint(os, begin(), end());}
+  void osprint(TLV8WriteFn writeFn, void *ctx, TLV8_itc it1, TLV8_itc it2) const;
+
+  template <typename Writer>
+  void osprint(Writer &w, TLV8_itc it1, TLV8_itc it2) const {
+    osprint([](const uint8_t *data, size_t len, void *ctx){
+      static_cast<Writer *>(ctx)->write(data, len);
+    }, &w, it1, it2);
+  }
+
+  template <typename Writer>
+  void osprint(Writer &w, TLV8_itc it1) const {osprint(w, it1, std::next(it1));}
+
+  template <typename Writer>
+  void osprint(Writer &w) const {osprint(w, begin(), end());}
 
   int unpack(uint8_t *buf, size_t bufSize);
   int unpack(TLV8_itc it);

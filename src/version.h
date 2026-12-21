@@ -33,7 +33,7 @@
 //              DomusKit Version                    //
  
 #define     DK_MAJOR  0
-#define     DK_MINOR  1
+#define     DK_MINOR  2
 #define     DK_PATCH  0
 #define     DK_EXTENSION  ""
 

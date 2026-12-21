@@ -36,6 +36,105 @@
 using namespace Utils;
 
 ///////////////////////////////
+// Bounded HTTP request reader for captive-portal configuration
+
+static boolean parseContentLengthHeader(const char *header, int maxLen, int &contentLength){
+
+  contentLength=0;
+
+  const char *p=strcasestr(header,"Content-Length:");
+  if(!p)
+    return true;
+
+  p+=15;
+  while(*p==' ' || *p=='\t')
+    p++;
+
+  unsigned long val=0;
+  const char *start=p;
+  while(isdigit((unsigned char)*p)){
+    val=val*10+(unsigned long)(*p-'0');
+    if(val>(unsigned long)maxLen)
+      return false;
+    p++;
+  }
+  if(p==start)
+    return false;
+  if(*p!='\0' && *p!='\r' && *p!='\n' && *p!=' ' && *p!='\t')
+    return false;
+
+  contentLength=(int)val;
+  return true;
+}
+
+///////////////////////////////
+
+static int readHttpRequest(NetworkClient &client, uint8_t *buf, size_t maxLen, int &cLen, char *&headerEnd, uint32_t timeoutMs=500){
+
+  unsigned long start=millis();
+  size_t total=0;
+  boolean headerParsed=false;
+  size_t expectedLen=0;
+  cLen=0;
+  headerEnd=NULL;
+
+  while(true){
+    while(client.available()>0){
+      if(total>=maxLen){
+        LOG0("\n*** ERROR:  HTTP message exceeds maximum allowed (%d)\n\n",(int)maxLen);
+        return(-1);
+      }
+      size_t want=maxLen-total;
+      int avail=client.available();
+      if((size_t)avail<want)
+        want=(size_t)avail;
+      int n=client.read(buf+total,want);
+      if(n<=0)
+        break;
+      total+=(size_t)n;
+    }
+
+    buf[total]='\0';
+
+    if(!headerParsed){
+      char *p=strstr((char *)buf,"\r\n\r\n");
+      if(p){
+        *p='\0';
+        headerEnd=p;
+        size_t headerLen=(size_t)(p-(char *)buf);
+        if(!parseContentLengthHeader((char *)buf,(int)maxLen,cLen) ||
+           headerLen+4+(size_t)cLen>maxLen){
+          LOG0("\n*** ERROR:  Malformed HTTP request (invalid Content-Length)\n\n");
+          return(-1);
+        }
+        expectedLen=headerLen+4+(size_t)cLen;
+        headerParsed=true;
+      }
+    }
+
+    if(headerParsed && total>=expectedLen)
+      return((int)total);
+
+    if(total>=maxLen){
+      LOG0("\n*** ERROR:  HTTP message exceeds maximum allowed (%d)\n\n",(int)maxLen);
+      return(-1);
+    }
+
+    if((int32_t)(millis()-start)>=(int32_t)timeoutMs){
+      LOG0("\n*** ERROR:  Timed out reading HTTP request\n\n");
+      return(-1);
+    }
+
+    if(!client.connected() && client.available()==0){
+      LOG0("\n*** ERROR:  Connection closed before HTTP request complete\n\n");
+      return(-1);
+    }
+
+    delay(1);
+  }
+}
+
+///////////////////////////////
 
 void Network_HS::scan(){
 
@@ -191,55 +290,33 @@ void Network_HS::apConfigure(){
       LOG2(client.remoteIP());
       LOG2(" <<<<<<<<<\n");
 
-      int messageSize=client.available();        
+      TempBuffer<uint8_t> httpBuf(MAX_HTTP+1);          // leave room for null character added below
+      int cLen=0;
+      char *headerEnd=NULL;
 
-      if(messageSize>MAX_HTTP){            // exceeded maximum number of bytes allowed
-        badRequestError();
-        LOG0("\n*** ERROR:  HTTP message of %d bytes exceeds maximum allowed (%d)\n\n",messageSize,MAX_HTTP);
-        continue;
-      } 
+      int nBytes=readHttpRequest(client,httpBuf,MAX_HTTP,cLen,headerEnd,500);
 
-      TempBuffer<uint8_t> httpBuf(messageSize+1);      // leave room for null character added below
-    
-      int nBytes=client.read(httpBuf,messageSize);       // read all available bytes up to maximum allowed+1
-      
-      if(nBytes!=messageSize || client.available()!=0){
+      if(nBytes<0){
         badRequestError();
-        LOG0("\n*** ERROR:  HTTP message not read correctly.  Expected %d bytes, read %d bytes, %d bytes remaining\n\n",messageSize,nBytes,client.available());
         continue;
       }
-    
-      httpBuf[nBytes]='\0';                       // add null character to enable string functions    
-      char *body=(char *)httpBuf.get();                 // char pointer to start of HTTP Body
-      char *p;                                          // char pointer used for searches
-      
-      if(!(p=strstr((char *)httpBuf.get(),"\r\n\r\n"))){
+
+      httpBuf[nBytes]='\0';                              // add null character to enable string functions
+
+      char *body=(char *)httpBuf.get();                  // char pointer to start of HTTP Body
+
+      if(!headerEnd){
         badRequestError();
         LOG0("\n*** ERROR:  Malformed HTTP request (can't find blank line indicating end of BODY)\n\n");
-        continue;      
+        continue;
       }
 
-      *p='\0';                                          // null-terminate end of HTTP Body to faciliate additional string processing
-      uint8_t *content=(uint8_t *)p+4;                  // byte pointer to start of optional HTTP Content
-      int cLen=0;                                       // length of optional HTTP Content
+      uint8_t *content=(uint8_t *)headerEnd+4;           // byte pointer to start of optional HTTP Content
 
-      if((p=strcasestr(body,"Content-Length:"))){       // Content-Length is specified
-        p+=15;
-        while(*p==' ' || *p=='\t')
-          p++;
-        char *endPtr;
-        long val=strtol(p,&endPtr,10);
-        if(endPtr==p || val<0 || val>MAX_HTTP){
-          badRequestError();
-          LOG0("\n*** ERROR:  Malformed HTTP request (invalid Content-Length)\n\n");
-          continue;
-        }
-        cLen=(int)val;
-      }
       if((size_t)nBytes!=strlen(body)+4+(size_t)cLen){
         badRequestError();
         LOG0("\n*** ERROR:  Malformed HTTP request (Content-Length plus Body Length does not equal total number of bytes read)\n\n");
-        continue;        
+        continue;
       }
 
       LOG2(body);

@@ -27,7 +27,6 @@
  
 #pragma once
 
-#include <sstream>
 #include <WiFi.h>
 
 #include "DomusKit.h"
@@ -90,7 +89,11 @@ struct HAPClient {
   static const int MAX_CONTROLLERS=16;                // maximum number of paired controllers (HAP requires at least 16)
   static const int MAX_ACCESSORIES=150;               // maximum number of allowed Accessories (HAP limit=150)
   
-  static pairState pairStatus;                                      // tracks pair-setup status
+  static pairState pairStatus;                                      // tracks pair-setup status for pairClient
+  static HAPClient *pairClient;                                     // client currently owning the active Pair-Setup session (NULL if none)
+  static unsigned long pairSessionStartMs;                          // last activity timestamp for the active Pair-Setup session
+  static uint8_t pairFailCount;                                     // failed Pair-Setup attempts for brute-force backoff
+  static unsigned long pairCooldownUntilMs;                         // Pair-Setup requests rejected until this millis() timestamp
   static Accessory accessory;                                       // Accessory ID and Ed25519 public and secret keys - permanently stored
   static list<Controller, Mallocator<Controller>> controllerList;   // linked-list of Paired Controller IDs and ED25519 long-term public keys - permanently stored
 
@@ -128,7 +131,10 @@ struct HAPClient {
   int putPrepareURL(char *json);                              // PUT /prepare (HAP Section 6.7.2.4)
 
   void tlvRespond(TLV8 &tlv8);                                // respond to client with HTTP OK header and all defined TLV data records
-  int receiveEncrypted(uint8_t *httpBuf, int messageSize);    // decrypt HTTP request (HAP Section 6.5)
+  int receiveEncrypted(uint8_t *httpBuf, int messageSize, int offset=0);    // decrypt HTTP request (HAP Section 6.5)
+
+  static void cancelPairSetup(HAPClient *owner);              // clean up Pair-Setup session state if owned by owner (or unconditionally if owner=NULL)
+  static boolean pairSessionIsActive();                       // returns true if pairClient owns a live, non-stale Pair-Setup session
 
   int notFoundError();           // return 404 error
   int badRequestError();         // return 400 error
@@ -167,52 +173,67 @@ struct HAPClient {
 /////////////////////////////////////////////////
 // HapOut Structure
 
-class HapOut : public std::ostream {
+class HapOut {
 
   private:
 
-  struct HapStreamBuffer : public std::streambuf {
+  static const size_t bufSize=1024;     // max allowed for HAP encrypted records
 
-    const size_t bufSize=1024;            // max allowed for HAP encrypted records
-    char *buffer;
-    uint8_t *encBuf;
-    HAPClient *hapClient=NULL;
-    int logLevel=255;                     // default is NOT to print anything
-    boolean enablePrettyPrint=false;
-    boolean inQuotes=false;
-    boolean escaped=false;
-    size_t byteCount=0;
-    size_t indent=0;
-    uint8_t *hash;
-    crypto_hash_sha512_state *ctx;
-    void (*callBack)(const char *, void *)=NULL;
-    void *callBackUserData = NULL;
-  
-    void flushBuffer();
-    int_type overflow(int_type c) override;
-    int sync() override; 
-    size_t getSize(){return(byteCount+pptr()-pbase());}
-    void printFormatted(char *buf, size_t nChars, size_t nsp);
-        
-    HapStreamBuffer();
-    ~HapStreamBuffer();
-    
-  };
+  char *buffer=NULL;
+  uint8_t *encBuf=NULL;
+  HAPClient *hapClient=NULL;
+  int logLevel=255;                     // default is NOT to print anything
+  boolean enablePrettyPrint=false;
+  boolean inQuotes=false;
+  boolean escaped=false;
+  size_t byteCount=0;
+  size_t pos=0;
+  size_t indent=0;
+  uint8_t *hash=NULL;
+  crypto_hash_sha512_state *ctx=NULL;
+  void (*callBack)(const char *, void *)=NULL;
+  void *callBackUserData=NULL;
 
-  HapStreamBuffer hapBuffer;
+  void flushBuffer();
+  void printFormatted(char *buf, size_t nChars, size_t nsp);
+  HapOut& writeSigned(long long v);
+  HapOut& writeUnsigned(unsigned long long v);
 
   public:
 
-  HapOut() : std::ostream(&hapBuffer){}
-  
-  HapOut& setHapClient(HAPClient *hapClient){hapBuffer.hapClient=hapClient;return(*this);}
-  HapOut& setLogLevel(int logLevel){hapBuffer.logLevel=logLevel;return(*this);}
-  HapOut& prettyPrint(){hapBuffer.enablePrettyPrint=true;hapBuffer.logLevel=0;return(*this);}
-  HapOut& setCallback(void(*f)(const char *, void *)){hapBuffer.callBack=f;return(*this);}
-  HapOut& setCallbackUserData(void *userData){hapBuffer.callBackUserData=userData;return(*this);}
-  
-  uint8_t *getHash(){return(hapBuffer.hash);}
-  size_t getSize(){return(hapBuffer.getSize());}
+  HapOut();
+  ~HapOut();
+
+  HapOut& setHapClient(HAPClient *hapClient){this->hapClient=hapClient;return(*this);}
+  HapOut& setLogLevel(int logLevel){this->logLevel=logLevel;return(*this);}
+  HapOut& prettyPrint(){enablePrettyPrint=true;logLevel=0;return(*this);}
+  HapOut& setCallback(void(*f)(const char *, void *)){callBack=f;return(*this);}
+  HapOut& setCallbackUserData(void *userData){callBackUserData=userData;return(*this);}
+
+  uint8_t *getHash(){return(hash);}
+  size_t getSize(){return(byteCount+pos);}
+
+  HapOut& write(const char *data, size_t len);
+  HapOut& write(const uint8_t *data, size_t len);
+  HapOut& put(char c);
+  HapOut& flush();
+
+  HapOut& operator<<(const char *s);
+  HapOut& operator<<(char *s);
+  HapOut& operator<<(char c);
+  HapOut& operator<<(signed char v);
+  HapOut& operator<<(unsigned char v);
+  HapOut& operator<<(bool v);
+  HapOut& operator<<(short v){return writeSigned(v);}
+  HapOut& operator<<(unsigned short v){return writeUnsigned(v);}
+  HapOut& operator<<(int v){return writeSigned(v);}
+  HapOut& operator<<(unsigned int v){return writeUnsigned(v);}
+  HapOut& operator<<(long v){return writeSigned(v);}
+  HapOut& operator<<(unsigned long v){return writeUnsigned(v);}
+  HapOut& operator<<(long long v){return writeSigned(v);}
+  HapOut& operator<<(unsigned long long v){return writeUnsigned(v);}
+  HapOut& operator<<(float v);
+  HapOut& operator<<(double v);
 };
 
 /////////////////////////////////////////////////
