@@ -127,6 +127,7 @@ class ImprovSerial {
   uint8_t discardRemaining = 0;
   char cliBuf[130];
   uint8_t cliLen = 0;
+  bool activitySeen = false;
 
   //////////////////////////////////////////////////////////////////////
   // Packet output
@@ -414,6 +415,7 @@ class ImprovSerial {
           uint8_t sum = ImprovFrame::checksum(pktBuf, (size_t)9 + length);
           uint8_t got = pktBuf[9 + length];
           if (sum == got) {
+            activitySeen = true;
             handleRpc(pktBuf + 9, length);
           } else {
             sendError(ImprovFrame::ERROR_INVALID_RPC);
@@ -435,6 +437,11 @@ class ImprovSerial {
     pktLen = 0;
     pktExpected = 0;
     cliLen = 0;
+    activitySeen = false;
+  }
+
+  bool hasActivity() const {
+    return activitySeen;
   }
 
   void poll() {

@@ -54,6 +54,8 @@ enum PendingAction : uint8_t {
 
 static PendingAction pendingAction = PENDING_NONE;
 static uint32_t pendingAt = 0;
+static bool webServerRunning = false;
+static bool apPortalActive = false;
 
 enum OtaErrorCode : uint8_t {
   OTA_OK = 0,
@@ -1342,10 +1344,35 @@ static void handleOtaDone() {
   sendJson(200, "{\"ok\":true}");
 }
 
+static void stopServer() {
+  if (webServerRunning) {
+    webServer.stop();
+    webServerRunning = false;
+  }
+}
+
+static void startServer() {
+  if (!webServerRunning) {
+    webServer.begin();
+    webServerRunning = true;
+  }
+}
+
 static void handleStatusChange(HS_STATUS status) {
   if (status == HS_AP_STARTED) {
     // Free port 80 before DomusKit's built-in captive portal binds its own server.
-    webServer.stop();
+    apPortalActive = true;
+    stopServer();
+    return;
+  }
+  if (status == HS_AP_TERMINATED) {
+    apPortalActive = false;
+  }
+  if (!apPortalActive && !webServerRunning &&
+      (status == HS_WIFI_CONNECTING || status == HS_PAIRING_NEEDED ||
+       status == HS_PAIRED || status == HS_CONNECTED)) {
+    // Bring the configuration/OTA web UI back on port 80 once the network is up.
+    startServer();
   }
 }
 
@@ -1364,7 +1391,7 @@ static void pollPending() {
     domusKit.processSerialCommand("F");
   } else if (action == PENDING_START_AP) {
     domusKit.resetWatchdog();
-    webServer.stop();
+    stopServer();
     domusKit.processSerialCommand("A");
   }
 }
@@ -1382,7 +1409,7 @@ static void init() {
   webServer.on("/api/action", HTTP_POST, handleAction);
   webServer.on("/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   webServer.onNotFound(handleNotFound);
-  webServer.begin();
+  startServer();
 }
 
 }  // namespace WebUI

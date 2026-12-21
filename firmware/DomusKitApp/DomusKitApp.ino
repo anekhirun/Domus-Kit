@@ -52,6 +52,7 @@ AppChannelControl *appChannelServices[DK_APP_MAX_CHANNELS] = {
 ImprovSerial improvSerial;
 
 static bool sketchValidated = false;
+static bool autoApLaunched = false;
 
 void setup() {
   Serial.begin(115200);
@@ -122,6 +123,18 @@ void loop() {
   webServer.handleClient();
   domusKit.poll();
   WebUI::pollPending();
+
+  // Unprovisioned first boot: wait 8 s for Chrome Web Flasher / Improv Serial.
+  // If no valid Improv packet arrives (e.g. USB wall charger), fall back to the
+  // standalone DomusKit-Setup Captive Portal AP for phone setup.
+  if (!autoApLaunched && millis() > 8000UL &&
+      domusKit.getStatus().first == HS_WIFI_NEEDED &&
+      !improvSerial.hasActivity()) {
+    autoApLaunched = true;
+    LOG0("\n[Setup] No USB Improv activity after 8 s. Starting Captive Portal AP...\n");
+    WebUI::stopServer();
+    domusKit.processSerialCommand("A");
+  }
 
   // Auto-Rollback safety: mark this OTA slot valid only after 10 s of healthy
   // execution. A boot-looping firmware never reaches this point and the

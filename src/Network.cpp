@@ -400,6 +400,7 @@ static int readHttpRequest(NetworkClient &client, uint8_t *buf, size_t maxLen, i
     }
 
     delay(1);
+    domusKit.resetWatchdog();
   }
 }
 
@@ -407,9 +408,11 @@ static int readHttpRequest(NetworkClient &client, uint8_t *buf, size_t maxLen, i
 
 void Network_HS::scan(){
 
+  domusKit.resetWatchdog();
   WiFi.scanDelete();
   domusKit.setStatus(HS_WIFI_SCANNING);
   int n=WiFi.scanNetworks();
+  domusKit.resetWatchdog();
 
   if(ssidList){
     for(int j=0;j<numSSID;j++)
@@ -423,8 +426,10 @@ void Network_HS::scan(){
   }
   numSSID=0;
 
-  if(n<=0)
+  if(n<=0){
+    domusKit.resetWatchdog();
     return;
+  }
 
   ssidList=(char **)hs_calloc(n,sizeof(char *));
   rssiList=(int *)hs_calloc(n,sizeof(int));
@@ -460,6 +465,8 @@ void Network_HS::scan(){
     rssiList[j+1]=r;
     ssidList[j+1]=s;
   }
+
+  domusKit.resetWatchdog();
 
 }
 
@@ -616,6 +623,8 @@ void Network_HS::apConfigure(){
 
   while(1){                                  // loop until we get timed out (which will be accelerated if save/cancel selected)
 
+    domusKit.resetWatchdog();
+
     if(domusKit.controlButton && domusKit.controlButton->triggered(9999,3000)){
       LOG0("\n*** Access Point Terminated.  Restarting...\n\n");
       domusKit.setStatus(HS_AP_TERMINATED);
@@ -747,6 +756,7 @@ void Network_HS::processRequest(char *body, char *formData){
 
   if(isPost && !strcmp(path,"/configure") && strcasestr(body,"application/x-www-form-urlencoded")){
 
+    domusKit.resetWatchdog();
     LOG2(formData);
     LOG2("\n------------ END DATA! ------------\n");
     LOG1("In Post Configure...\n");
@@ -800,17 +810,20 @@ void Network_HS::processRequest(char *body, char *formData){
         refreshSeconds=1;
       domusKit.wifiTimeCounter++;
       WiFi.begin(wifiData.ssid,wifiData.pwd);
+      domusKit.resetWatchdog();
     }
 
   } else
 
   if(isGet && !strcmp(path,"/wifi-status")){
 
+    domusKit.resetWatchdog();
     LOG1("In Get WiFi Status...\n");
 
     if(WiFi.status()!=WL_CONNECTED){
       if(wifiData.ssid[0])
         WiFi.begin(wifiData.ssid,wifiData.pwd);
+      domusKit.resetWatchdog();
       String waitStr;
       waitStr+=(unsigned int)(domusKit.wifiTimeCounter/1000);
       messageBody+="<div class=\"spin\"></div><h1 class=\"center\">";
