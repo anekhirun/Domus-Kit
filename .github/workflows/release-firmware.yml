@@ -1,0 +1,178 @@
+name: Release Firmware & Web Flasher
+
+on:
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - main
+    paths:
+      - 'web/**'
+      - 'firmware/**'
+      - 'src/**'
+      - 'library.properties'
+      - '.github/workflows/release-firmware.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install arduino-cli
+        uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: "1.6.0"
+
+      - name: Install ESP32 core
+        shell: bash
+        run: |
+          set -euo pipefail
+          arduino-cli config init --overwrite
+          arduino-cli config set board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.11
+
+      - name: Install DomusKit library
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/Arduino/libraries"
+          ln -sfn "$GITHUB_WORKSPACE" "$HOME/Arduino/libraries/DomusKit"
+
+      - name: Read library version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^version=//p' library.properties | tr -d '\r')
+          if [ -z "$VERSION" ]; then
+            echo "::error::Could not read version from library.properties"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "DomusKit version: $VERSION"
+
+      - name: Compile DomusKitApp for all chips
+        shell: bash
+        run: |
+          set -euo pipefail
+          declare -A FQBN=(
+            [esp32]="esp32:esp32:esp32:PartitionScheme=min_spiffs"
+            [esp32c3]="esp32:esp32:esp32c3:PartitionScheme=min_spiffs"
+            [esp32s3]="esp32:esp32:esp32s3:PartitionScheme=min_spiffs"
+            [esp32c6]="esp32:esp32:esp32c6:PartitionScheme=min_spiffs"
+          )
+          for chip in esp32 esp32c3 esp32s3 esp32c6; do
+            bp="$RUNNER_TEMP/build-${chip}"
+            rm -rf "$bp"
+            mkdir -p "$bp"
+            echo "::group::Compile firmware/DomusKitApp ($chip)"
+            arduino-cli compile --no-color --fqbn "${FQBN[$chip]}" --build-path "$bp" firmware/DomusKitApp
+            echo "::endgroup::"
+
+            for f in DomusKitApp.ino.merged.bin DomusKitApp.ino.bin; do
+              if [ ! -f "$bp/$f" ]; then
+                echo "::error::Missing $f for $chip"
+                exit 1
+              fi
+              if ! grep -a -q -F 'DomusKitMagicCookie##2026' "$bp/$f"; then
+                echo "::error::Magic cookie DomusKitMagicCookie##2026 missing in $f for $chip"
+                exit 1
+              fi
+            done
+          done
+
+      - name: Assemble GitHub Pages site and firmware artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf site
+          mkdir -p site/firmware
+          cp -a web/. site/
+          python3 - "$VERSION" <<'PY'
+          import json
+          import sys
+
+          version = sys.argv[1]
+          path = "site/manifest.json"
+          with open(path, encoding="utf-8") as f:
+              manifest = json.load(f)
+          manifest["version"] = version
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+              f.write("\n")
+          PY
+          for chip in esp32 esp32c3 esp32s3 esp32c6; do
+            bp="$RUNNER_TEMP/build-${chip}"
+            cp "$bp/DomusKitApp.ino.merged.bin" "site/firmware/domuskit-${chip}.factory.bin"
+            cp "$bp/DomusKitApp.ino.bin" "site/firmware/domuskit-${chip}.ota.bin"
+          done
+          (
+            cd site/firmware
+            sha256sum \
+              domuskit-esp32.factory.bin domuskit-esp32.ota.bin \
+              domuskit-esp32c3.factory.bin domuskit-esp32c3.ota.bin \
+              domuskit-esp32s3.factory.bin domuskit-esp32s3.ota.bin \
+              domuskit-esp32c6.factory.bin domuskit-esp32c6.ota.bin \
+              > SHA256SUMS.txt
+          )
+          ls -la site site/firmware
+          cat site/firmware/SHA256SUMS.txt
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Attach versioned firmware assets to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          mkdir -p release-assets
+          for chip in esp32 esp32c3 esp32s3 esp32c6; do
+            cp "site/firmware/domuskit-${chip}.factory.bin" "release-assets/domuskit-${chip}-v${VERSION}.factory.bin"
+            cp "site/firmware/domuskit-${chip}.ota.bin" "release-assets/domuskit-${chip}-v${VERSION}.ota.bin"
+          done
+          cp site/firmware/SHA256SUMS.txt release-assets/SHA256SUMS.txt
+
+          ready=0
+          for attempt in $(seq 1 12); do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            echo "Release $TAG not available yet (attempt $attempt/12); waiting..."
+            sleep 10
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "Release $TAG not found; creating it..."
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "DomusKit ${TAG}" --notes "DomusKit ${VERSION} firmware release."
+          fi
+          gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+
+  deploy-pages:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

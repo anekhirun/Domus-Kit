@@ -91,6 +91,7 @@ struct SRP6A {
   HS_NEW_DELETE
   
   void createVerifyCode(const char *setupCode, Verification *vData);                    // generates random s and computes v; writes back resulting Verification Data
+  boolean verifySetupCode(const char *setupCode, const Verification *vData);            // checks setupCode against stored salt/verifier
   void createPublicKey(const Verification *vData, uint8_t *publicKey);                  // generates random b and computes k and B; writes back resulting Accessory Public Key 
   int createSessionKey(const uint8_t *publicKey, size_t len);                           // computes u, S, and K from Client Public Key, A (of variable length); returns 1 on success, 0 on failure
   int verifyClientProof(const uint8_t *proof);                                          // verifies Client Proof, M1, received from HAP client; returns 1 on success, 0 on failure

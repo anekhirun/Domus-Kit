@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DomusKit Plug &amp; Play — Web Flasher</title>
+<meta name="description" content="ติดตั้งเฟิร์มแวร์ DomusKit Plug &amp; Play ผ่าน USB ด้วยเบราว์เซอร์ในคลิกเดียว — Flash DomusKit Plug &amp; Play HomeKit firmware over USB in one click.">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif;background:linear-gradient(160deg,#eef2ff 0%,#f8fafc 42%,#ecfeff 100%);min-height:100vh;color:#0f172a;font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:#2563eb}
+.wrap{max-width:960px;margin:0 auto;padding:20px 16px 46px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit}
+.logo{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#06b6d4);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:24px;box-shadow:0 8px 20px rgba(37,99,235,.28);flex:0 0 auto}
+.title{font-size:21px;font-weight:900;letter-spacing:-.02em;line-height:1.1}
+.sub{font-size:12px;color:#64748b;font-weight:600;margin-top:3px}
+.lang{display:flex;gap:2px;align-items:center;background:#fff;border:1px solid #e2e8f0;border-radius:999px;padding:4px;font-size:13px;color:#94a3b8;box-shadow:0 4px 12px rgba(15,23,42,.05);flex:0 0 auto}
+.lang button{border:0;background:transparent;color:#64748b;font:inherit;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+.lang button.on{background:#2563eb;color:#fff}
+.card{background:rgba(255,255,255,.94);border:1px solid #e2e8f0;border-radius:20px;box-shadow:0 12px 30px rgba(15,23,42,.07);padding:22px;margin-bottom:16px}
+.hero{position:relative;overflow:hidden;text-align:center;padding:34px 22px 30px;background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(248,250,255,.95));border-color:#dbeafe}
+.hero::before{content:"";position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(90deg,#2563eb,#06b6d4)}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 12px;font-size:12px;font-weight:800;background:#dbeafe;color:#1e40af;letter-spacing:.01em}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:#22c55e;display:inline-block}
+h1{font-size:clamp(26px,4.4vw,38px);line-height:1.16;letter-spacing:-.025em;margin:14px 0 10px;font-weight:900}
+.lead{max-width:660px;margin:0 auto;color:#475569;font-size:15.5px}
+.installer-box{margin:24px auto 6px;max-width:560px}
+esp-web-install-button{display:block}
+.install-btn{display:inline-flex;align-items:center;justify-content:center;gap:11px;width:100%;border:0;border-radius:16px;padding:17px 22px;font:inherit;font-weight:900;font-size:17px;line-height:1.25;cursor:pointer;color:#fff;background:linear-gradient(135deg,#2563eb,#06b6d4);box-shadow:0 14px 30px rgba(37,99,235,.30);transition:transform .06s ease,filter .15s ease}
+.install-btn:hover{filter:brightness(1.05)}
+.install-btn:active{transform:translateY(1px)}
+.install-btn svg{width:22px;height:22px;flex:0 0 auto}
+.slot-note{margin-top:14px;padding:13px 15px;border-radius:14px;font-size:13.5px;line-height:1.55;text-align:left;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412}
+.slot-note strong{font-weight:800}
+.slot-note code{background:rgba(255,255,255,.75);border:1px solid #fdba74;border-radius:6px;padding:1px 6px;font-size:12px}
+.browser-hint{font-size:12.5px;color:#64748b;margin-top:12px}
+.section-title{display:flex;align-items:center;gap:9px;font-size:18px;font-weight:900;letter-spacing:-.01em;margin:0 0 14px}
+.section-title svg{width:21px;height:21px;color:#2563eb;flex:0 0 auto}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.step{background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;padding:16px}
+.step .num{width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff;font-weight:900;font-size:14px;display:flex;align-items:center;justify-content:center;margin-bottom:9px;box-shadow:0 5px 12px rgba(37,99,235,.22)}
+.step h3{font-size:14.5px;margin:0 0 5px;font-weight:800;line-height:1.35}
+.step p{margin:0;font-size:13px;color:#475569;line-height:1.55}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{display:inline-flex;align-items:center;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;background:#f1f5f9;color:#334155;border:1px solid #e2e8f0}
+.chip.blue{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}
+.chip.cyan{background:#ecfeff;color:#0e7490;border-color:#a5f3fc}
+ul.feature-list{margin:12px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+ul.feature-list li{position:relative;padding-left:24px;font-size:13.5px;color:#334155;line-height:1.5}
+ul.feature-list li::before{content:"";position:absolute;left:2px;top:.45em;width:9px;height:9px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#06b6d4);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.notice{background:#fffbeb;border:1px solid #fde68a;border-radius:16px;padding:16px 18px}
+.notice h2{display:flex;align-items:center;gap:8px;font-size:15.5px;margin:0 0 10px;color:#92400e;font-weight:900}
+.notice h2 svg{width:20px;height:20px;flex:0 0 auto}
+.notice ul{margin:0;padding-left:20px;color:#78350f;font-size:13.5px;display:flex;flex-direction:column;gap:7px}
+.notice li::marker{color:#d97706}
+.dl-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13.5px}
+.dl-table th,.dl-table td{padding:10px 10px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:middle}
+.dl-table th{font-size:11.5px;letter-spacing:.03em;text-transform:uppercase;color:#64748b;font-weight:800}
+.dl-table td.chipname{font-weight:800;white-space:nowrap}
+.dl-links{display:flex;flex-wrap:wrap;gap:7px}
+.dl-btn{display:inline-flex;align-items:center;gap:5px;border-radius:10px;padding:7px 11px;font-size:12.5px;font-weight:800;text-decoration:none;border:1px solid #e2e8f0;background:#f8fafc;color:#0f172a;white-space:nowrap}
+.dl-btn:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8}
+.dl-btn.primary{background:#2563eb;border-color:#2563eb;color:#fff}
+.dl-btn.primary:hover{filter:brightness(1.05);color:#fff}
+.hint{font-size:12.5px;color:#64748b;line-height:1.55;margin-top:12px}
+.release-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+.btn-outline{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:12px;padding:10px 14px;font-weight:800;font-size:13.5px;text-decoration:none}
+.btn-outline:hover{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8}
+.footer{text-align:center;font-size:12px;color:#64748b;padding:8px 0 0;line-height:1.7}
+.footer a{color:#475569;font-weight:700;text-decoration:none}
+.footer a:hover{color:#2563eb}
+.lang-th .en{display:none!important}
+.lang-en .th{display:none!important}
+svg.ico{width:16px;height:16px;flex:0 0 auto}
+@media (max-width:760px){.steps{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
+@media (max-width:560px){.wrap{padding:14px 10px 34px}.card{padding:17px}.hero{padding:26px 16px 24px}.dl-btn{white-space:normal}.dl-table,.dl-table tbody,.dl-table tr,.dl-table td{display:block;width:100%}.dl-table thead{display:none}.dl-table tr{border:1px solid #e2e8f0;border-radius:12px;padding:8px 10px;margin-bottom:9px}.dl-table td{border:0;padding:5px 0}}
+</style>
+</head>
+<body class="lang-th">
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="./">
+      <div class="logo">D</div>
+      <div>
+        <div class="title">DomusKit</div>
+        <div class="sub"><span class="th">Plug &amp; Play · HomeKit สำหรับ ESP32</span><span class="en">Plug &amp; Play · HomeKit for ESP32</span></div>
+      </div>
+    </a>
+    <div class="lang">
+      <button id="btnTh" type="button" class="on" onclick="setLang('th')">ไทย</button>
+      <button id="btnEn" type="button" onclick="setLang('en')">EN</button>
+    </div>
+  </header>
+
+  <section class="card hero">
+    <span class="pill"><span class="dot"></span> v0.3.0 · <span class="th">ติดตั้งผ่าน USB</span><span class="en">USB Web Flasher</span></span>
+    <h1><span class="th">ติดตั้ง DomusKit ลงบอร์ด ESP32<br>ได้ในคลิกเดียว</span><span class="en">Install DomusKit on your ESP32<br>in one click</span></h1>
+    <p class="lead">
+      <span class="th">เฟิร์มแวร์สำเร็จรูปสำหรับทำอุปกรณ์ Apple Home (HomeKit) แบบไม่ต้องเขียนโค้ด รองรับ ESP32, ESP32-C3, ESP32-S3 และ ESP32-C6 พร้อมตั้งค่า Wi-Fi ผ่าน USB และหน้าเว็บบอร์ดไทย/อังกฤษ</span>
+      <span class="en">Ready-to-use no-code firmware for Apple Home (HomeKit) accessories. Supports ESP32, ESP32-C3, ESP32-S3 and ESP32-C6, with USB Wi-Fi setup and a bilingual Thai/English web dashboard.</span>
+    </p>
+
+    <div class="installer-box">
+      <esp-web-install-button id="installer" manifest="./manifest.json">
+        <button slot="activate" class="install-btn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/></svg>
+          <span class="th">เสียบสาย USB แล้วกดติดตั้ง DomusKit</span>
+          <span class="en">Connect USB &amp; Install DomusKit</span>
+        </button>
+        <div slot="unsupported" class="slot-note">
+          <strong><span class="th">เบราว์เซอร์นี้ยังไม่รองรับการแฟลชผ่าน USB</span><span class="en">This browser does not support USB flashing</span></strong><br>
+          <span class="th">กรุณาเปิดหน้านี้ด้วย <b>Google Chrome</b> หรือ <b>Microsoft Edge</b> เวอร์ชันใหม่บนคอมพิวเตอร์ (Windows / macOS / Linux) แล้วเสียบสาย USB ที่รองรับการรับส่งข้อมูล (Data) เข้ากับบอร์ด ESP32</span>
+          <span class="en">Please open this page in <b>Google Chrome</b> or <b>Microsoft Edge</b> on a desktop computer (Windows / macOS / Linux), then connect your ESP32 board with a data-capable USB cable.</span>
+        </div>
+        <div slot="not-allowed" class="slot-note">
+          <strong><span class="th">ต้องเปิดผ่าน HTTPS และเบราว์เซอร์ Google Chrome / Microsoft Edge</span><span class="en">Must be opened over HTTPS in Google Chrome / Microsoft Edge</span></strong><br>
+          <span class="th">กรุณาเข้าใช้งานผ่าน <code>https://anekhirun.github.io/Domus-Kit/</code> บนคอมพิวเตอร์</span>
+          <span class="en">Please visit <code>https://anekhirun.github.io/Domus-Kit/</code> on a desktop computer.</span>
+        </div>
+      </esp-web-install-button>
+      <div class="browser-hint">
+        <span class="th">ระบบจะตรวจชิป ESP32 / C3 / S3 / C6 และเลือกไฟล์เฟิร์มแวร์ที่ถูกต้องให้อัตโนมัติ</span>
+        <span class="en">Your chip (ESP32 / C3 / S3 / C6) is detected automatically and the matching firmware is selected.</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="section-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+      <span class="th">เริ่มต้นใช้งานใน 3 ขั้นตอน</span><span class="en">Quick Start in 3 Steps</span>
+    </h2>
+    <div class="steps">
+      <div class="step">
+        <div class="num">1</div>
+        <h3><span class="th">เสียบสาย USB แล้วกดติดตั้ง</span><span class="en">Connect USB &amp; click Install</span></h3>
+        <p><span class="th">เสียบสาย USB เข้ากับบอร์ด ESP32 แล้วกดปุ่มติดตั้งด้านบน ระบบตรวจชิป ESP32 / C3 / S3 / C6 ให้อัตโนมัติ</span><span class="en">Plug the ESP32 board into USB and press Install above. The chip (ESP32 / C3 / S3 / C6) is detected automatically.</span></p>
+      </div>
+      <div class="step">
+        <div class="num">2</div>
+        <h3><span class="th">ตั้งค่า Wi-Fi</span><span class="en">Choose your Wi-Fi</span></h3>
+        <p><span class="th">เลือก Wi-Fi บ้านผ่านหน้าเว็บทันทีหลังแฟลชเสร็จ (Improv Wi-Fi Serial) หรือต่อ Wi-Fi <b>DomusKit-Setup</b> จากมือถือเพื่อตั้งค่าผ่าน Captive Portal</span><span class="en">Pick your home Wi-Fi right from the browser after flashing (Improv Wi-Fi Serial), or join the <b>DomusKit-Setup</b> Wi-Fi hotspot on your phone for the Captive Portal.</span></p>
+      </div>
+      <div class="step">
+        <div class="num">3</div>
+        <h3><span class="th">ตั้งค่าบอร์ดและจับคู่ Apple Home</span><span class="en">Configure &amp; pair with Apple Home</span></h3>
+        <p><span class="th">กด <b>Visit Device</b> เพื่อเลือกเทมเพลตบอร์ด / ตั้งขา GPIO และสแกน QR Code เข้าแอป Apple Home</span><span class="en">Click <b>Visit Device</b> to choose a board preset / set GPIO pins, then scan the QR code in the Apple Home app.</span></p>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2 class="section-title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9z"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>
+        <span class="th">บอร์ดที่รองรับ</span><span class="en">Supported Boards</span>
+      </h2>
+      <div class="chips">
+        <span class="chip blue">ESP32 DevKit</span>
+        <span class="chip blue">ESP32-C3 SuperMini</span>
+        <span class="chip blue">ESP32-S3</span>
+        <span class="chip blue">ESP32-C6</span>
+        <span class="chip">Sonoff Basic / Mini</span>
+        <span class="chip">1–4 Channel Relay Boards</span>
+      </div>
+      <p class="hint">
+        <span class="th">เลือกเทมเพลตบอร์ดในหน้าแดชบอร์ดแล้วปรับขา GPIO ได้เอง รองรับทั้งบอร์ดที่ใช้ LED Active-Low (เช่น ESP32-C3 SuperMini, Sonoff) และบอร์ดรีเลย์หลายช่อง</span>
+        <span class="en">Choose a board preset in the dashboard and fine-tune GPIO pins. Supports active-low LEDs (e.g. ESP32-C3 SuperMini, Sonoff) and multi-channel relay boards.</span>
+      </p>
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.8-4.5 4.2 1.2 6L12 16.7 6.6 19.6l1.2-6L3.3 9.4l6.1-.8L12 3z"/></svg>
+        <span class="th">ฟีเจอร์เด่น</span><span class="en">Key Features</span>
+      </h2>
+      <ul class="feature-list">
+        <li><span class="th"><b>สวิตช์ / เต้ารับ / ไฟ / PWM Dimmer</b> 1–4 ช่อง ปรับความสว่างได้</span><span class="en"><b>Switch / Outlet / Light / PWM Dimmer</b>, 1–4 channels with brightness control</span></li>
+        <li><span class="th">ต่อ<b>ปุ่มกดและสวิตช์โยกติดผนัง</b>ได้โดยตรง</span><span class="en">Wired <b>physical push buttons &amp; rocker wall switches</b> supported directly</span></li>
+        <li><span class="th"><b>สติกเกอร์ QR Code สำหรับพิมพ์</b> พร้อม Setup Code และ Setup ID</span><span class="en"><b>Printable HomeKit QR label</b> with Setup Code and Setup ID</span></li>
+        <li><span class="th">อัปเดตเฟิร์มแวร์ผ่านหน้าเว็บ <b>HTTP OTA (<code>/ota</code>)</b> ตรวจ Magic Cookie และ <b>Auto-Rollback</b> อัตโนมัติ</span><span class="en">Browser <b>HTTP OTA (<code>/ota</code>)</b> with Magic Cookie verification and automatic <b>Auto-Rollback</b></span></li>
+        <li><span class="th"><b>Improv Wi-Fi Serial</b> ตั้งค่า Wi-Fi ผ่าน USB และ Captive Portal ไทย/อังกฤษ</span><span class="en"><b>Improv Wi-Fi Serial</b> USB provisioning plus bilingual Thai/English Captive Portal</span></li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="card notice">
+    <h2>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>
+      <span class="th">ข้อควรทราบก่อนใช้งาน</span><span class="en">Important Prerequisite Notice</span>
+    </h2>
+    <ul>
+      <li>
+        <span class="th">ต้องใช้เบราว์เซอร์ <b>Google Chrome</b> หรือ <b>Microsoft Edge</b> บนคอมพิวเตอร์เพื่อแฟลชครั้งแรกผ่านสาย USB (WebSerial)</span>
+        <span class="en">First-time USB flashing (WebSerial) requires <b>Google Chrome</b> or <b>Microsoft Edge</b> on a desktop computer.</span>
+      </li>
+      <li>
+        <span class="th">สำหรับการใช้งานร่วมกับ <b>Apple Home</b> เต็มรูปแบบ (สั่งงานนอกบ้านและตั้งระบบอัตโนมัติ Automation) ในบ้านต้องมี <b>Home Hub</b> (HomePod, HomePod mini หรือ Apple TV)</span>
+        <span class="en">For full <b>Apple Home</b> functionality (remote access and automations), a <b>Home Hub</b> (HomePod, HomePod mini or Apple TV) is required in your home.</span>
+      </li>
+      <li>
+        <span class="th">สามารถใช้งานร่วมกับ <b>Home Assistant (HomeKit Device)</b> ได้ด้วย</span>
+        <span class="en">Also works with <b>Home Assistant (HomeKit Device)</b> integration.</span>
+      </li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2 class="section-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/></svg>
+      <span class="th">ดาวน์โหลดเฟิร์มแวร์โดยตรง</span><span class="en">Direct Firmware Downloads</span>
+    </h2>
+    <p class="hint" style="margin-top:0">
+      <span class="th">ไฟล์ <b>.ota.bin</b> ใช้สำหรับอัปเดตผ่านหน้าเว็บบอร์ด <code>/ota</code> (อัปโหลดจากคอมหรือมือถือ) · ไฟล์ <b>.factory.bin</b> ใช้สำหรับแฟลชครั้งแรกผ่าน USB (offset 0)</span>
+      <span class="en"><b>.ota.bin</b> files are for updating from the device web dashboard <code>/ota</code> (upload from desktop or phone). <b>.factory.bin</b> files are full flash images for first-time USB flashing (offset 0).</span>
+    </p>
+    <table class="dl-table">
+      <thead>
+        <tr>
+          <th><span class="th">ชิป</span><span class="en">Chip</span></th>
+          <th><span class="th">อัปเดตผ่านหน้าเว็บบอร์ด (/ota)</span><span class="en">Web OTA update (/ota)</span></th>
+          <th><span class="th">แฟลชผ่าน USB (สำรอง)</span><span class="en">USB factory flash (manual)</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="chipname">ESP32</td>
+          <td><div class="dl-links"><a class="dl-btn primary" href="./firmware/domuskit-esp32.ota.bin" download><span class="th">ดาวน์โหลด .ota.bin</span><span class="en">Download .ota.bin</span></a></div></td>
+          <td><div class="dl-links"><a class="dl-btn" href="./firmware/domuskit-esp32.factory.bin" download><span class="th">ดาวน์โหลด .factory.bin</span><span class="en">Download .factory.bin</span></a></div></td>
+        </tr>
+        <tr>
+          <td class="chipname">ESP32-C3</td>
+          <td><div class="dl-links"><a class="dl-btn primary" href="./firmware/domuskit-esp32c3.ota.bin" download><span class="th">ดาวน์โหลด .ota.bin</span><span class="en">Download .ota.bin</span></a></div></td>
+          <td><div class="dl-links"><a class="dl-btn" href="./firmware/domuskit-esp32c3.factory.bin" download><span class="th">ดาวน์โหลด .factory.bin</span><span class="en">Download .factory.bin</span></a></div></td>
+        </tr>
+        <tr>
+          <td class="chipname">ESP32-S3</td>
+          <td><div class="dl-links"><a class="dl-btn primary" href="./firmware/domuskit-esp32s3.ota.bin" download><span class="th">ดาวน์โหลด .ota.bin</span><span class="en">Download .ota.bin</span></a></div></td>
+          <td><div class="dl-links"><a class="dl-btn" href="./firmware/domuskit-esp32s3.factory.bin" download><span class="th">ดาวน์โหลด .factory.bin</span><span class="en">Download .factory.bin</span></a></div></td>
+        </tr>
+        <tr>
+          <td class="chipname">ESP32-C6</td>
+          <td><div class="dl-links"><a class="dl-btn primary" href="./firmware/domuskit-esp32c6.ota.bin" download><span class="th">ดาวน์โหลด .ota.bin</span><span class="en">Download .ota.bin</span></a></div></td>
+          <td><div class="dl-links"><a class="dl-btn" href="./firmware/domuskit-esp32c6.factory.bin" download><span class="th">ดาวน์โหลด .factory.bin</span><span class="en">Download .factory.bin</span></a></div></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="release-row">
+      <a class="btn-outline" href="https://github.com/anekhirun/Domus-Kit/releases/latest" target="_blank" rel="noopener">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 00-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0020 4.77 5.07 5.07 0 0019.91 1S18.73.65 16 2.48a13.38 13.38 0 00-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 005 4.77a5.44 5.44 0 00-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 009 18.13V22"/></svg>
+        <span class="th">ดู Releases ล่าสุดบน GitHub</span><span class="en">View latest releases on GitHub</span>
+      </a>
+      <a class="btn-outline" href="./firmware/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div>DomusKit · <span class="th">MIT License</span><span class="en">MIT License</span> · © 2026 Rattapon A.</div>
+    <div><a href="https://github.com/anekhirun/Domus-Kit" target="_blank" rel="noopener">github.com/anekhirun/Domus-Kit</a></div>
+  </footer>
+</div>
+
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<script>
+function setLang(l){
+  l=(l==='en')?'en':'th';
+  document.body.className='lang-'+l;
+  document.documentElement.lang=l;
+  var th=document.getElementById('btnTh'),en=document.getElementById('btnEn');
+  if(th)th.className=(l==='th')?'on':'';
+  if(en)en.className=(l==='en')?'on':'';
+  try{localStorage.setItem('dk_lang',l);}catch(e){}
+}
+(function(){
+  var l=null;
+  try{l=localStorage.getItem('dk_lang');}catch(e){}
+  if(l!=='th'&&l!=='en')l=((navigator.language||'en').toLowerCase().indexOf('th')===0)?'th':'en';
+  setLang(l);
+})();
+</script>
+</body>
+</html>

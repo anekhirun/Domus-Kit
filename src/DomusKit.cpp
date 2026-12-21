@@ -56,6 +56,7 @@
 #include "HAP.h"
 #include <mutex>
 #include <algorithm>
+#include <ctype.h>
 
 const __attribute__((section(".rodata_custom_desc"))) SpanPartition spanPartition = {DOMUSKIT_MAGIC_COOKIE,0};
 
@@ -204,6 +205,7 @@ void Span::poll() {
 void Span::pollTask() {
 
   std::unique_lock pollLock(pollMutex);
+  setPollOwner(xTaskGetCurrentTaskHandle());
   currentClient=hapList.end();
 
   if(!strlen(category)){
@@ -361,6 +363,7 @@ void Span::pollTask() {
     pollingCallback();
   }
 
+  clearPollOwner(xTaskGetCurrentTaskHandle());
   pollLock.unlock();
   resetWatchdog();      // reset watchdog timer  
 } // poll
@@ -1118,6 +1121,12 @@ void Span::processSerialCommand(const char *c){
     case 'H': {
       
       nvs_erase_all(hapNVS);
+      if(autoSetupCode){
+        nvs_erase_key(srpNVS,"VERIFYDATA");                           // next boot generates a fresh synced code
+        nvs_commit(srpNVS);
+      } else if(strlen(activeSetupCode)==8){
+        nvs_set_str(hapNVS,"AUTOCODE",activeSetupCode);               // preserve known Setup Code marker across reset
+      }
       nvs_commit(hapNVS);      
       LOG0("\n*** DomusKit Device ID and Pairing Data DELETED!  Restarting...\n\n");
       reboot();
@@ -1133,6 +1142,12 @@ void Span::processSerialCommand(const char *c){
     case 'F': {
       
       nvs_erase_all(hapNVS);
+      if(autoSetupCode){
+        nvs_erase_key(srpNVS,"VERIFYDATA");                           // next boot generates a fresh synced code
+        nvs_commit(srpNVS);
+      } else if(strlen(activeSetupCode)==8){
+        nvs_set_str(hapNVS,"AUTOCODE",activeSetupCode);               // preserve known Setup Code marker across reset
+      }
       nvs_commit(hapNVS);      
       nvs_erase_all(wifiNVS);
       nvs_commit(wifiNVS);   
@@ -1529,20 +1544,29 @@ void Span::processSerialCommand(const char *c){
 ///////////////////////////////
 
 #if DK_ENABLE_WEBLOG
+static std::recursive_mutex weblogOutMutex;
+static thread_local int weblogOutDepth=0;
+
 void Span::getWebLog(void (*f)(const char *, void *), void *user_data){
+  std::lock_guard<std::recursive_mutex> outLock(weblogOutMutex);      // serialize singleton hapOut usage
   std::shared_lock<std::shared_mutex> pollLock(pollMutex, std::defer_lock);
-  if(pollTaskHandle != NULL && xTaskGetCurrentTaskHandle() != pollTaskHandle)
+  if(weblogOutDepth==0 && !currentTaskHoldsPollLock())
     pollLock.lock();
+  weblogOutDepth++;
   HAPClient::getStatusURL(NULL,f,user_data);
+  weblogOutDepth--;
 }
 
 ///////////////////////////////
 
 void Span::getWebLogJSON(void (*f)(const char *, void *), void *user_data){
+  std::lock_guard<std::recursive_mutex> outLock(weblogOutMutex);      // serialize singleton hapOut usage
   std::shared_lock<std::shared_mutex> pollLock(pollMutex, std::defer_lock);
-  if(pollTaskHandle != NULL && xTaskGetCurrentTaskHandle() != pollTaskHandle)
+  if(weblogOutDepth==0 && !currentTaskHoldsPollLock())
     pollLock.lock();
+  weblogOutDepth++;
   HAPClient::getStatusJSON(NULL,f,user_data);
+  weblogOutDepth--;
 }
 #endif
 
@@ -1699,12 +1723,182 @@ Span& Span::setPairingCode(const char *s, boolean progCall){
   srp->createVerifyCode(setupCode,verifyData);                                       // create random salt and compute verification code from specified Setup Code
   nvs_set_blob(srpNVS,"VERIFYDATA",verifyData,verifyData.len());                     // update data
   nvs_commit(srpNVS);                                                                // commit to NVS
+
+  sprintf(activeSetupCode,"%s",setupCode);                                          // keep known code + NVS AUTOCODE in sync with VERIFYDATA
+  nvs_set_str(hapNVS,"AUTOCODE",activeSetupCode);                                   // save 9-byte null-terminated 8-digit code
+  nvs_set_blob(hapNVS,"AUTOSALT",verifyData.get()->salt,sizeof(verifyData.get()->salt)); // bind AUTOCODE to this VERIFYDATA
+  nvs_commit(hapNVS);
   
   if(!progCall)
     LOG0("New Code Saved!\nSetup Payload for Optional QR Code: %s\n\n",qrCode.get(atoi(setupCode),qrID,atoi(category)));
 
   delete srp;
   return(*this);
+}
+
+///////////////////////////////
+
+Span& Span::enableAutoSetupCode(boolean enable){
+  autoSetupCode=enable;
+  return(*this);
+}
+
+///////////////////////////////
+
+const char *Span::getSetupCode(){
+  return(activeSetupCode);
+}
+
+///////////////////////////////
+
+String Span::getQRPayload(){
+  if(strlen(activeSetupCode)!=8 || strlen(qrID)!=4 || strlen(category)==0)
+    return(String(""));
+  return(String(qrCode.get((uint32_t)atol(activeSetupCode),qrID,(uint8_t)atoi(category))));
+}
+
+///////////////////////////////
+
+String Span::getQRSvg(uint16_t sizePx){
+  String payload=getQRPayload();
+  if(payload.length()==0)
+    return(String(""));
+  return(QrCodeSvg::generate(payload.c_str(),sizePx));
+}
+
+///////////////////////////////
+
+String Span::exportPairingData(){
+  std::unique_lock<std::shared_mutex> pollLock(pollMutex, std::defer_lock);
+  if(!currentTaskHoldsPollLock())
+    pollLock.lock();
+  String out;
+  char *buf=NULL;
+  out.reserve((unsigned int)(256+200*HAPClient::controllerList.size()));
+  out+="Accessory data:  ";
+  out+=getPairingInfo(&buf);
+  out+="\n";
+  free(buf);
+  buf=NULL;
+
+  for(auto it=controllerListBegin(); it!=controllerListEnd(); ++it){
+    out+="Controller data: ";
+    out+=it->getPairingInfo(&buf);
+    out+="\n";
+    free(buf);
+    buf=NULL;
+  }
+  return(out);
+}
+
+///////////////////////////////
+
+boolean Span::importPairingData(const char *data, boolean rebootAfter){
+  if(data==NULL)
+    return(false);
+
+  std::unique_lock<std::shared_mutex> pollLock(pollMutex, std::defer_lock);
+  if(!currentTaskHoldsPollLock())
+    pollLock.lock();
+
+  Accessory newAccessory={};
+  boolean haveAccessory=false;
+  list<Controller, Mallocator<Controller>> newControllers;
+
+  const char *p=data;
+  while(*p){
+    const char *lineEnd=p;
+    while(*lineEnd && *lineEnd!='\n' && *lineEnd!='\r')
+      lineEnd++;
+
+    const char *s=p;
+    while(s<lineEnd && isspace((unsigned char)*s))
+      s++;
+    const char *e=lineEnd;
+    while(e>s && isspace((unsigned char)e[-1]))
+      e--;
+
+    if(e>s){
+      const char *b64=NULL;
+      int kind=0;
+      if((size_t)(e-s)>15 && !strncasecmp(s,"Accessory data:",15)){
+        kind=1;
+        b64=s+15;
+      } else if((size_t)(e-s)>16 && !strncasecmp(s,"Controller data:",16)){
+        kind=2;
+        b64=s+16;
+      } else {
+        return(false);
+      }
+      while(b64<e && (*b64==' ' || *b64=='\t'))
+        b64++;
+      size_t b64Len=(size_t)(e-b64);
+      if(b64Len==0)
+        return(false);
+      for(size_t i=0;i<b64Len;i++){
+        unsigned char ch=(unsigned char)b64[i];
+        if(!(isalnum(ch) || ch=='+' || ch=='/' || ch=='='))
+          return(false);
+      }
+
+      size_t olen=0;
+      if(kind==1){
+        if(haveAccessory)
+          return(false);
+        if(mbedtls_base64_decode((uint8_t *)&newAccessory,sizeof(newAccessory),&olen,(const uint8_t *)b64,b64Len)!=0 || olen!=sizeof(Accessory))
+          return(false);
+        haveAccessory=true;
+      } else {
+        if(newControllers.size()>=HAPClient::MAX_CONTROLLERS)
+          return(false);
+        Controller c;
+        if(mbedtls_base64_decode((uint8_t *)&c,sizeof(c),&olen,(const uint8_t *)b64,b64Len)!=0 || olen!=sizeof(Controller))
+          return(false);
+        newControllers.push_back(c);
+      }
+    }
+
+    p=lineEnd;
+    while(*p=='\n' || *p=='\r')
+      p++;
+  }
+
+  if(!haveAccessory)
+    return(false);
+
+  // Input fully validated before touching live state or NVS
+  uint8_t oldID[17];
+  memcpy(oldID,HAPClient::accessory.ID,17);
+  HAPClient::tearDown(NULL);
+  HAPClient::accessory=newAccessory;
+  HAPClient::controllerList.clear();
+  for(auto const &c : newControllers)
+    HAPClient::controllerList.push_back(c);
+
+  nvs_set_blob(hapNVS,"ACCESSORY",&HAPClient::accessory,sizeof(HAPClient::accessory));
+  HAPClient::saveControllers();
+  nvs_commit(hapNVS);
+  updatePairingMDNS();
+
+  if(mdnsStarted && memcmp(oldID,HAPClient::accessory.ID,17)!=0){
+    char id[18];
+    memcpy(id,HAPClient::accessory.ID,17);
+    id[17]='\0';
+    mdns_service_txt_item_set("_hap","_tcp","id",id);
+    uint8_t hashInput[22];
+    uint8_t hashOutput[64];
+    char setupHash[9];
+    size_t hashLen;
+    memcpy(hashInput,qrID,4);
+    memcpy(hashInput+4,id,17);
+    crypto_hash_sha512(hashOutput,hashInput,21);
+    mbedtls_base64_encode((uint8_t *)setupHash,9,&hashLen,hashOutput,4);
+    mdns_service_txt_item_set("_hap","_tcp","sh",setupHash);
+  }
+
+  if(rebootAfter)
+    reboot();
+  return(true);
 }
 
 ///////////////////////////////

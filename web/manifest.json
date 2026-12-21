@@ -1,0 +1,33 @@
+{
+  "name": "DomusKit Plug & Play",
+  "version": "0.3.0",
+  "home_assistant_domain": "homekit_controller",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 10,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "parts": [
+        { "path": "firmware/domuskit-esp32.factory.bin", "offset": 0 }
+      ]
+    },
+    {
+      "chipFamily": "ESP32-C3",
+      "parts": [
+        { "path": "firmware/domuskit-esp32c3.factory.bin", "offset": 0 }
+      ]
+    },
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        { "path": "firmware/domuskit-esp32s3.factory.bin", "offset": 0 }
+      ]
+    },
+    {
+      "chipFamily": "ESP32-C6",
+      "parts": [
+        { "path": "firmware/domuskit-esp32c6.factory.bin", "offset": 0 }
+      ]
+    }
+  ]
+}

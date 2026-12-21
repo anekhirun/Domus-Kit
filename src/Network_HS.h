@@ -45,7 +45,8 @@ struct Network_HS {
   unsigned long lifetime=DEFAULT_AP_TIMEOUT*1000;     // length of time (in milliseconds) to keep Access Point alive before shutting down and restarting
   
   char **ssidList=NULL;
-  int numSSID;
+  int *rssiList=NULL;                     // parallel RSSI values (dBm) for ssidList
+  int numSSID=0;
 
   NetworkClient client;                   // client used for HTTP calls
   unsigned long alarmTimeOut;             // alarm time after which access point is shut down and DomusKit is re-started

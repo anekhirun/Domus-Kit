@@ -66,7 +66,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SLIM_FLAGS="-DDK_ENABLE_WEBLOG=0 -DDK_ENABLE_OTA=0 -DDK_ENABLE_ETHERNET=0 -DDK_ENABLE_SPANPOINT=0 -DDK_LOG_MAX_LEVEL=0"
+          SLIM_FLAGS="-DDK_ENABLE_WEBLOG=0 -DDK_ENABLE_OTA=0 -DDK_ENABLE_ETHERNET=0 -DDK_ENABLE_SPANPOINT=0 -DDK_ENABLE_CAPTIVE_DNS=0 -DDK_LOG_MAX_LEVEL=0"
           mkdir -p build-logs
           printf 'label\tfqbn\tflash\tflash_pct\tram\tram_pct\n' > build-logs/sizes.tsv
 
@@ -124,11 +124,17 @@ jobs:
           compile_sketch "src/src.ino (esp32s3)" "esp32:esp32:esp32s3" "src/src.ino"
           compile_sketch "examples/01-SimpleLightBulb (esp32s3)" "esp32:esp32:esp32s3" "examples/01-SimpleLightBulb"
 
-          compile_sketch "src/src.ino (esp32c3)" "esp32:esp32:esp32c3" "src/src.ino"
-          compile_sketch "examples/01-SimpleLightBulb (esp32c3)" "esp32:esp32:esp32c3" "examples/01-SimpleLightBulb"
+          compile_sketch "src/src.ino (esp32c3)" "esp32:esp32:esp32c3:PartitionScheme=min_spiffs" "src/src.ino"
+          compile_sketch "examples/01-SimpleLightBulb (esp32c3)" "esp32:esp32:esp32c3:PartitionScheme=min_spiffs" "examples/01-SimpleLightBulb"
+          compile_sketch "src/src.ino (esp32c3 Slim)" "esp32:esp32:esp32c3" "src/src.ino" "$SLIM_FLAGS"
 
-          compile_sketch "src/src.ino (esp32c6)" "esp32:esp32:esp32c6" "src/src.ino"
-          compile_sketch "examples/01-SimpleLightBulb (esp32c6)" "esp32:esp32:esp32c6" "examples/01-SimpleLightBulb"
+          compile_sketch "src/src.ino (esp32c6)" "esp32:esp32:esp32c6:PartitionScheme=min_spiffs" "src/src.ino"
+          compile_sketch "examples/01-SimpleLightBulb (esp32c6)" "esp32:esp32:esp32c6:PartitionScheme=min_spiffs" "examples/01-SimpleLightBulb"
+
+          compile_sketch "firmware/DomusKitApp (esp32)" "esp32:esp32:esp32:PartitionScheme=min_spiffs" "firmware/DomusKitApp"
+          compile_sketch "firmware/DomusKitApp (esp32s3)" "esp32:esp32:esp32s3:PartitionScheme=min_spiffs" "firmware/DomusKitApp"
+          compile_sketch "firmware/DomusKitApp (esp32c3)" "esp32:esp32:esp32c3:PartitionScheme=min_spiffs" "firmware/DomusKitApp"
+          compile_sketch "firmware/DomusKitApp (esp32c6)" "esp32:esp32:esp32c6:PartitionScheme=min_spiffs" "firmware/DomusKitApp"
 
       - name: Enforce ESP32 flash budget
         shell: bash

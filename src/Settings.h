@@ -43,6 +43,9 @@
 #ifndef DK_ENABLE_SPANPOINT
   #define DK_ENABLE_SPANPOINT 1
 #endif
+#ifndef DK_ENABLE_CAPTIVE_DNS
+  #define DK_ENABLE_CAPTIVE_DNS 1
+#endif
 #ifndef DK_LOG_MAX_LEVEL
   #define DK_LOG_MAX_LEVEL 2
 #endif
