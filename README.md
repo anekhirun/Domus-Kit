@@ -10,11 +10,20 @@ DomusKit is developed and maintained by **Rattapon A.** ([https://github.com/ane
 
 DomusKit is distributed under the MIT License. It is built upon [HomeSpan](https://github.com/HomeSpan/HomeSpan) by Gregg E. Berman and retains the original upstream MIT copyright notice (`Copyright (c) 2020-2026 Gregg E. Berman`). DomusKit modifications are Copyright (c) 2026 Rattapon A. See [LICENSE](LICENSE) for the full license text.
 
+## 1-Click Web Installer (Plug & Play — ไม่ต้องเขียนโค้ด)
+
+**ติดตั้ง DomusKit ลงบอร์ด ESP32 ได้ทันทีผ่านเบราว์เซอร์:** [**https://anekhirun.github.io/Domus-Kit/**](https://anekhirun.github.io/Domus-Kit/)
+
+* เสียบสาย USB → เปิดลิงก์ด้านบนด้วย **Google Chrome** หรือ **Microsoft Edge** บนคอมพิวเตอร์ (Windows / macOS / Linux) → กด **เสียบสาย USB แล้วกดติดตั้ง DomusKit / Connect USB & Install DomusKit**
+* ระบบตรวจชิป **ESP32 / ESP32-C3 / ESP32-S3 / ESP32-C6** ให้อัตโนมัติ แล้วตั้งค่า Wi-Fi ผ่าน USB (Improv Wi-Fi Serial) หรือผ่าน Captive Portal (`DomusKit-Setup`) จากมือถือ
+* หลังติดตั้ง กด **Visit Device** เพื่อเลือกเทมเพลตบอร์ด ตั้งขา GPIO และสแกน QR Code เข้าแอป Apple Home
+* ดาวน์โหลดไฟล์ตรงได้ที่หน้าเว็บหรือ [GitHub Releases](https://github.com/anekhirun/Domus-Kit/releases/latest): `.ota.bin` สำหรับอัปเดตผ่านหน้าเว็บบอร์ด `/ota` และ `.factory.bin` สำหรับแฟลชผ่าน USB (offset 0)
+
 ### Requirements
 
 |Component | Requirement | See Note |
 |---|:---:|:---:|
-|Current DomusKit Production Release | **0.2.0** | - |
+|Current DomusKit Production Release | **0.3.0** | - |
 | Supported Chips | **ESP32, S2, S3, C3, C5, and C6** | [^8266] |
 | Minimum Required [Arduino-ESP32 Core](https://github.com/espressif/arduino-esp32) | **3.3.0** | [^fail] |
 | Latest Core fully tested with DomusKit | **3.3.11** | [^tested] |
@@ -76,6 +85,54 @@ DomusKit is distributed under the MIT License. It is built upon [HomeSpan](https
   * Perform a Factory Reset
   * Launch the WiFi Access Point
 * A standalone, detailed End-User Guide
+
+## What's New in v0.3.0
+
+### 1. DomusKit Plug & Play Web Flasher & `DomusKitApp` Universal No-Code Firmware
+
+* **ESP Web Tools Web Flasher** at [https://anekhirun.github.io/Domus-Kit/](https://anekhirun.github.io/Domus-Kit/) — bilingual Thai/English landing page that auto-detects **ESP32, ESP32-C3, ESP32-S3, and ESP32-C6** and flashes the full factory image in one click over USB (WebSerial).
+* **`DomusKitApp` universal no-code firmware** (`firmware/DomusKitApp/`):
+  * Bilingual Thai/English web dashboard on port 80
+  * **Switch / Outlet / Light / PWM Dimmer** channels (1–4 channels)
+  * Physical **push buttons & rocker wall switches** (SpanButton / SpanToggle)
+  * Board presets: **ESP32 DevKit, ESP32-C3 SuperMini, Sonoff Basic/Mini, 4-Channel Relay Board**, PWM Dimmer, and Custom pins
+  * **USB Improv Wi-Fi Serial v1** provisioning (Chrome Web Flasher compatible) plus standalone fallback: unprovisioned boot with no USB Improv activity for 8 s automatically launches the `DomusKit-Setup` Captive Portal AP
+  * **Printable HomeKit QR label** with Setup Code and Setup ID
+  * **Streaming HTTP Web OTA (`/ota`)** with `DomusKitMagicCookie##2026` verification and **Auto-Rollback** protection
+* **Automated multi-chip firmware release workflow** (`.github/workflows/release-firmware.yml`) builds all four chips on tags `v*` / `main` changes, publishes `.factory.bin` + `.ota.bin` + `SHA256SUMS.txt` to GitHub Pages (same-origin, no CORS issues) and attaches versioned assets to GitHub Releases.
+
+### 2. Auto-Popup Bilingual Captive Portal & Offline SVG QR Generator
+
+* **Captive DNS + bilingual portal** (`DK_ENABLE_CAPTIVE_DNS`): lightweight UDP/53 responder, OS captive-probe redirects, instant `ไทย | EN` toggle, scanned Wi-Fi list with RSSI, setup-code validation, inline pairing QR code and setup code on the success page. Watchdog is fed during scans, the captive AP loop and HTTP request reads so `enableWatchdog(30)` does not starve while configuring Wi-Fi.
+* **Offline QR SVG generator** (`QrCodeSvg`): versions 1–5, ECC Level M, Byte mode, Reed–Solomon GF(256), pure C++ with no network dependency; exposed through `getQRSvg()`.
+* **Unique per-device setup codes** via `enableAutoSetupCode()` with `getSetupCode()`, `getQRID()` and `getQRPayload()`, plus pairing backup/restore with `exportPairingData()` / `importPairingData()`.
+
+### 3. Exclusive Multi-Task `domusKitPAUSE` Lock & RISC-V CI Matrix
+
+* `domusKitPAUSE` / `domusKitRESUME` now use a self-deadlock-safe exclusive `std::shared_mutex` poll lock with owner tracking, covering manual `poll()`, `autoPoll()`, WebLog serialization and pairing export/import.
+* GitHub Actions CI compiles Default and Slim builds across ESP32, ESP32-S3, **ESP32-C3** and **ESP32-C6** (RISC-V targets use `PartitionScheme=min_spiffs`), plus `DomusKitApp` for all four chips.
+
+### 4. v0.3.0 Flash & RAM Usage
+
+Measured with `arduino-cli 1.6.0`, Arduino-ESP32 core **3.3.11**:
+
+**Core Library — `src/src.ino`** (FQBN `esp32:esp32:esp32`, max Flash 1,310,720 bytes):
+
+| Build | Flash (bytes) | Flash % | RAM (bytes) | RAM % |
+|---|---:|---:|---:|---:|
+| v0.3.0 Default (all features on) | 1,251,676 | 95% | 57,168 | 17% |
+| v0.3.0 Slim (all opt-out flags off) | 1,163,164 | 88% | 53,136 | 16% |
+
+Slim flags: `-DDK_ENABLE_WEBLOG=0 -DDK_ENABLE_OTA=0 -DDK_ENABLE_ETHERNET=0 -DDK_ENABLE_SPANPOINT=0 -DDK_ENABLE_CAPTIVE_DNS=0 -DDK_LOG_MAX_LEVEL=0`
+
+**`firmware/DomusKitApp`** (all four chips, `PartitionScheme=min_spiffs`, max Flash 1,966,080 bytes):
+
+| Chip | FQBN | Flash (bytes) | Flash % | RAM (bytes) | RAM % |
+|---|---|---:|---:|---:|---:|
+| ESP32 | `esp32:esp32:esp32:PartitionScheme=min_spiffs` | 1,364,791 | 69% | 59,596 | 18% |
+| ESP32-C3 | `esp32:esp32:esp32c3:PartitionScheme=min_spiffs` | 1,459,571 | 74% | 48,280 | 14% |
+| ESP32-S3 | `esp32:esp32:esp32s3:PartitionScheme=min_spiffs` | 1,342,440 | 68% | 57,280 | 17% |
+| ESP32-C6 | `esp32:esp32:esp32c6:PartitionScheme=min_spiffs` | 1,470,438 | 74% | 54,356 | 16% |
 
 ## What's New in v0.2.0
 
