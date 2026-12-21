@@ -37,9 +37,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include <vector>
+#include <string>
 
 #include "AppConfig.h"
 #include "AppSensors.h"
+#include "AppCurtainLogic.h"
+#include "AppBackup.h"
 
 static int g_checks = 0;
 static int g_failures = 0;
@@ -715,6 +719,318 @@ static void testAht20Decode() {
   CHECK(!aht20DecodeBytes(good1, 6, t, h));
 }
 
+struct FakeRelayPort : public CurtainRelayPort {
+  bool openOn = false;
+  bool closeOn = false;
+  bool bothOnSeen = false;
+  int openOnCount = 0;
+  int closeOnCount = 0;
+  std::vector<std::string> events;
+
+  void writeOpenRelay(bool on) override {
+    if (on && closeOn) bothOnSeen = true;
+    if (on && !openOn) openOnCount++;
+    openOn = on;
+    events.push_back(on ? "O1" : "O0");
+    if (openOn && closeOn) bothOnSeen = true;
+  }
+
+  void writeCloseRelay(bool on) override {
+    if (on && openOn) bothOnSeen = true;
+    if (on && !closeOn) closeOnCount++;
+    closeOn = on;
+    events.push_back(on ? "C1" : "C0");
+    if (openOn && closeOn) bothOnSeen = true;
+  }
+
+  bool bothOff() const { return !openOn && !closeOn; }
+};
+
+static void testCurtainInterlockAndReversalDeadtime() {
+  FakeRelayPort port;
+  CurtainLogic logic;
+  logic.begin(&port, 10, 0);  // 10 s full travel
+  CHECK(port.bothOff());
+  CHECK(logic.currentPosition() == 0);
+  CHECK(logic.positionState() == CurtainLogic::STOPPED);
+
+  logic.setTargetPosition(100, 0);
+  logic.poll(0);
+  CHECK(port.openOn && !port.closeOn);
+  CHECK(logic.positionState() == CurtainLogic::GOING_TO_MAXIMUM);
+
+  logic.poll(1000);
+  CHECK(logic.currentPosition() == 10);
+
+  // Reverse direction while opening: both relays off for a 350 ms dead-time.
+  logic.setTargetPosition(0, 1000);
+  CHECK(port.bothOff());
+  CHECK(logic.state() == CurtainLogic::STATE_DEADTIME);
+  CHECK(logic.positionState() == CurtainLogic::GOING_TO_MINIMUM);
+  logic.poll(1349);
+  CHECK(port.bothOff());
+  CHECK(logic.state() == CurtainLogic::STATE_DEADTIME);
+  logic.poll(1350);
+  CHECK(!port.openOn && port.closeOn);
+  CHECK(logic.state() == CurtainLogic::STATE_MOVING);
+  CHECK(!port.bothOnSeen);
+
+  // Low-level helper must always de-energize the opposite relay first.
+  FakeRelayPort direct;
+  CurtainLogic directLogic;
+  directLogic.begin(&direct, 10, 0);
+  directLogic.setMotorRelays(1);
+  CHECK(direct.openOn && !direct.closeOn);
+  direct.events.clear();
+  directLogic.setMotorRelays(-1);
+  CHECK(!direct.openOn && direct.closeOn);
+  CHECK(!direct.bothOnSeen);
+  CHECK(direct.events.size() == 2);
+  if (direct.events.size() == 2) {
+    CHECK(direct.events[0] == "O0");
+    CHECK(direct.events[1] == "C1");
+  }
+  direct.events.clear();
+  directLogic.setMotorRelays(1);
+  CHECK(direct.openOn && !direct.closeOn);
+  CHECK(!direct.bothOnSeen);
+  CHECK(direct.events.size() == 2);
+  if (direct.events.size() == 2) {
+    CHECK(direct.events[0] == "C0");
+    CHECK(direct.events[1] == "O1");
+  }
+}
+
+static void testCurtainEndStopSettleAndIntermediateStop() {
+  FakeRelayPort port;
+  CurtainLogic logic;
+  logic.begin(&port, 3, 0);  // 3 s full travel
+  logic.setTargetPosition(100, 0);
+  logic.poll(0);
+  CHECK(port.openOn && !port.closeOn);
+  logic.poll(1500);
+  CHECK(logic.currentPosition() == 50);
+  CHECK(logic.state() == CurtainLogic::STATE_MOVING);
+  logic.poll(3000);
+  CHECK(logic.currentPosition() == 100);
+  CHECK(logic.state() == CurtainLogic::STATE_SETTLING);
+  CHECK(port.openOn);  // end-stop settle margin keeps motor driven
+  logic.poll(3499);
+  CHECK(port.openOn);
+  logic.poll(3500);
+  CHECK(port.bothOff());
+  CHECK(logic.state() == CurtainLogic::STATE_IDLE);
+  CHECK(logic.positionState() == CurtainLogic::STOPPED);
+  CHECK(logic.currentPosition() == 100);
+  CHECK(logic.targetPosition() == 100);
+
+  // Intermediate target stops immediately without the end-stop margin.
+  FakeRelayPort port2;
+  CurtainLogic logic2;
+  logic2.begin(&port2, 10, 0);
+  logic2.setTargetPosition(50, 0);
+  logic2.poll(0);
+  CHECK(port2.openOn);
+  logic2.poll(5000);
+  CHECK(logic2.currentPosition() == 50);
+  CHECK(logic2.targetPosition() == 50);
+  CHECK(logic2.state() == CurtainLogic::STATE_IDLE);
+  CHECK(logic2.positionState() == CurtainLogic::STOPPED);
+  CHECK(port2.bothOff());
+
+  // Stopping mid-travel (web stop or TargetPosition == current interpolated %).
+  FakeRelayPort port3;
+  CurtainLogic logic3;
+  logic3.begin(&port3, 10, 0);
+  logic3.setTargetPosition(100, 0);
+  logic3.poll(0);
+  logic3.poll(2500);
+  CHECK(logic3.currentPosition() == 25);
+  logic3.setTargetPosition(25, 2500);  // equal to interpolated current position
+  CHECK(port3.bothOff());
+  CHECK(logic3.currentPosition() == 25);
+  CHECK(logic3.targetPosition() == 25);
+  CHECK(logic3.positionState() == CurtainLogic::STOPPED);
+  CHECK(logic3.state() == CurtainLogic::STATE_IDLE);
+
+  FakeRelayPort port4;
+  CurtainLogic logic4;
+  logic4.begin(&port4, 10, 100);
+  logic4.setTargetPosition(0, 0);
+  logic4.poll(0);
+  logic4.poll(2500);
+  CHECK(logic4.currentPosition() == 75);
+  logic4.stop(2500);
+  CHECK(port4.bothOff());
+  CHECK(logic4.currentPosition() == 75);
+  CHECK(logic4.targetPosition() == 75);
+  CHECK(logic4.positionState() == CurtainLogic::STOPPED);
+  CHECK(logic4.state() == CurtainLogic::STATE_IDLE);
+}
+
+static void testCurtainWallButtonSequence() {
+  FakeRelayPort port;
+  CurtainLogic logic;
+  logic.begin(&port, 10, 0);
+
+  logic.wallButton(0);  // stopped -> Open (100)
+  logic.poll(0);
+  CHECK(port.openOn && !port.closeOn);
+  CHECK(logic.targetPosition() == 100);
+  CHECK(logic.positionState() == CurtainLogic::GOING_TO_MAXIMUM);
+
+  logic.poll(1000);  // 10%
+  logic.wallButton(1000);  // moving -> Stop at interpolated position
+  CHECK(port.bothOff());
+  CHECK(logic.currentPosition() == 10);
+  CHECK(logic.targetPosition() == 10);
+  CHECK(logic.positionState() == CurtainLogic::STOPPED);
+  CHECK(logic.state() == CurtainLogic::STATE_IDLE);
+
+  // Next stopped press -> Close (0), with reversal dead-time from 1000 to 1350 ms.
+  logic.wallButton(1100);
+  CHECK(port.bothOff());
+  CHECK(logic.state() == CurtainLogic::STATE_DEADTIME);
+  CHECK(logic.targetPosition() == 0);
+  logic.poll(1349);
+  CHECK(port.bothOff());
+  logic.poll(1350);
+  CHECK(!port.openOn && port.closeOn);
+
+  logic.poll(2000);
+  logic.wallButton(2000);  // moving -> Stop
+  CHECK(port.bothOff());
+  CHECK(logic.positionState() == CurtainLogic::STOPPED);
+
+  // Next stopped press -> Open (100) again, after reversal dead-time.
+  logic.wallButton(2100);
+  CHECK(port.bothOff());
+  CHECK(logic.state() == CurtainLogic::STATE_DEADTIME);
+  logic.poll(2349);
+  CHECK(port.bothOff());
+  logic.poll(2350);
+  CHECK(port.openOn && !port.closeOn);
+  CHECK(!port.bothOnSeen);
+}
+
+static void testCurtainRandomTransitionsNeverOverlap() {
+  FakeRelayPort port;
+  CurtainLogic logic;
+  logic.begin(&port, 3, 50);
+  uint32_t seed = 0x12345678UL;
+  uint32_t now = 1;
+  for (int step = 0; step < 5000; step++) {
+    seed = seed * 1664525UL + 1013904223UL;
+    now += (seed >> 24) % 200UL;
+    int op = (int)((seed >> 16) % 10UL);
+    if (op < 3) {
+      logic.setTargetPosition((int)((seed >> 8) % 101UL), now);
+    } else if (op == 3) {
+      logic.stop(now);
+    } else if (op == 4) {
+      logic.wallButton(now);
+    } else {
+      logic.poll(now);
+    }
+    CHECK(!port.bothOnSeen);
+    CHECK(!(port.openOn && port.closeOn));
+    if (port.bothOnSeen) break;
+  }
+  CHECK(port.openOnCount > 0);
+  CHECK(port.closeOnCount > 0);
+}
+
+static const char *BACKUP_SAMPLE_JSON =
+    "{\"schema\":1,\"domusKitVersion\":\"0.3.0\",\"chip\":\"ESP32\","
+    "\"setupCode\":\"12345678\",\"setupId\":\"A1B2\","
+    "\"pairingData\":\"Accessory data:  QUJD\\nController data: REVG\\n\","
+    "\"config\":{\"v\":1,\"deviceName\":\"ห้องนั่งเล่น\",\"hostName\":\"living-room\","
+    "\"presetId\":\"custom\",\"statusLedPin\":-1,\"statusLedActiveLow\":false,"
+    "\"controlBtnPin\":-1,\"sda\":-1,\"scl\":-1,\"recoverMin\":42,"
+    "\"adminPassword\":\"pw123\",\"numChannels\":1,\"channels\":["
+    "{\"enabled\":true,\"name\":\"ไฟทดสอบ\",\"type\":3,\"relayPin\":26,"
+    "\"activeLow\":false,\"powerOnState\":2,\"buttonPin\":-1,\"buttonMode\":0}]}}";
+
+static void testBackupJsonParsing() {
+  AppBackupFields fields;
+  char configOut[DK_APP_JSON_MAX];
+  char pairingOut[512];
+  char err[256];
+
+  CHECK(appParseBackupJson(BACKUP_SAMPLE_JSON, fields, configOut, sizeof(configOut),
+                           pairingOut, sizeof(pairingOut), err, sizeof(err)));
+  CHECK(fields.hasConfig);
+  CHECK(fields.hasSchema && fields.schema == 1);
+  CHECK(fields.restorePairing == true);
+  CHECK(fields.hasPairingData);
+  CHECK(fields.hasSetupCode && strcmp(fields.setupCode, "12345678") == 0);
+  CHECK(fields.hasSetupId && strcmp(fields.setupId, "A1B2") == 0);
+  CHECK(strcmp(pairingOut, "Accessory data:  QUJD\nController data: REVG\n") == 0);
+  CHECK(configOut[0] == '{');
+  CHECK(contains(configOut, "\"adminPassword\":\"pw123\""));
+  CHECK(contains(configOut, "ห้องนั่งเล่น"));
+
+  AppConfig parsed;
+  parsed.setDefaults();
+  bool pwdUpdated = false;
+  CHECK(parsed.fromJson(configOut, &pwdUpdated, err, sizeof(err)));
+  CHECK(pwdUpdated);
+  CHECK(parsed.validate(err, sizeof(err)));
+  CHECK(parsed.autoRecoverMin == 42);
+  CHECK(strcmp(parsed.adminPassword, "pw123") == 0);
+  CHECK(strcmp(parsed.deviceName, "ห้องนั่งเล่น") == 0);
+  CHECK(parsed.channels[0].type == 3);
+  CHECK(parsed.channels[0].relayPin == 26);
+
+  // restorePairing=false and unknown fields are accepted.
+  const char *falseJson =
+      "{\"schema\":1,\"restorePairing\":false,\"extra\":{\"a\":[1,2,true]},"
+      "\"pairingData\":\"\",\"config\":{\"deviceName\":\"X\",\"hostName\":\"x\"}}";
+  AppBackupFields fields2;
+  CHECK(appParseBackupJson(falseJson, fields2, configOut, sizeof(configOut),
+                           pairingOut, sizeof(pairingOut), err, sizeof(err)));
+  CHECK(fields2.restorePairing == false);
+  CHECK(!fields2.hasPairingData);
+  CHECK(!fields2.hasSetupCode);
+  CHECK(!fields2.hasSetupId);
+  CHECK(strcmp(pairingOut, "") == 0);
+
+  // Rejections: missing config, wrong schema, invalid setup code/ID, overflow.
+  const char *noConfig = "{\"schema\":1,\"setupCode\":\"12345678\"}";
+  AppBackupFields bad;
+  CHECK(!appParseBackupJson(noConfig, bad, configOut, sizeof(configOut),
+                            pairingOut, sizeof(pairingOut), err, sizeof(err)));
+  CHECK(contains(err, "config"));
+
+  const char *badSchema =
+      "{\"schema\":2,\"config\":{\"deviceName\":\"A\",\"hostName\":\"a\"}}";
+  CHECK(!appParseBackupJson(badSchema, bad, configOut, sizeof(configOut),
+                            pairingOut, sizeof(pairingOut), err, sizeof(err)));
+
+  const char *badCode =
+      "{\"schema\":1,\"setupCode\":\"1234\",\"config\":{\"deviceName\":\"A\",\"hostName\":\"a\"}}";
+  CHECK(!appParseBackupJson(badCode, bad, configOut, sizeof(configOut),
+                            pairingOut, sizeof(pairingOut), err, sizeof(err)));
+
+  const char *badId =
+      "{\"schema\":1,\"setupId\":\"a1b2\",\"config\":{\"deviceName\":\"A\",\"hostName\":\"a\"}}";
+  CHECK(!appParseBackupJson(badId, bad, configOut, sizeof(configOut),
+                            pairingOut, sizeof(pairingOut), err, sizeof(err)));
+
+  const char *trailing =
+      "{\"schema\":1,\"config\":{\"deviceName\":\"A\",\"hostName\":\"a\"}} garbage";
+  CHECK(!appParseBackupJson(trailing, bad, configOut, sizeof(configOut),
+                            pairingOut, sizeof(pairingOut), err, sizeof(err)));
+
+  char tiny[8];
+  CHECK(!appParseBackupJson(BACKUP_SAMPLE_JSON, bad, tiny, sizeof(tiny),
+                            pairingOut, sizeof(pairingOut), err, sizeof(err)));
+  CHECK(!appParseBackupJson(BACKUP_SAMPLE_JSON, bad, configOut, sizeof(configOut),
+                            tiny, sizeof(tiny), err, sizeof(err)));
+  CHECK(!appParseBackupJson(NULL, bad, configOut, sizeof(configOut),
+                            pairingOut, sizeof(pairingOut), err, sizeof(err)));
+}
+
 int main() {
   testV030BackwardCompatibility();
   testAllChannelTypesRoundTrip();
@@ -725,6 +1041,11 @@ int main() {
   testDs18b20Decode();
   testSht3xDecode();
   testAht20Decode();
+  testCurtainInterlockAndReversalDeadtime();
+  testCurtainEndStopSettleAndIntermediateStop();
+  testCurtainWallButtonSequence();
+  testCurtainRandomTransitionsNeverOverlap();
+  testBackupJsonParsing();
 
   printf("\n%d checks, %d failures\n", g_checks, g_failures);
   if (g_failures != 0) {

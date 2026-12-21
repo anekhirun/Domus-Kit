@@ -80,6 +80,20 @@ inline size_t appUtf8Len(const char *s) {
   return n;
 }
 
+inline const char *appChipSlug() {
+#if defined(CONFIG_IDF_TARGET_ESP32)
+  return "esp32";
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
+  return "esp32c3";
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+  return "esp32s3";
+#elif defined(CONFIG_IDF_TARGET_ESP32C6)
+  return "esp32c6";
+#else
+  return "esp32";
+#endif
+}
+
 // Chip-aware GPIO capabilities (ESP32 GPIO 34..39 are input-only).
 inline bool appIsValidInputPin(int pin) {
   return pin >= 0 && GPIO_IS_VALID_GPIO(pin);
