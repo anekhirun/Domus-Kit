@@ -27,13 +27,282 @@
 
 #include "version.h" 
  
-#include <DNSServer.h>
+#if DK_ENABLE_CAPTIVE_DNS
+#include <WiFiUdp.h>
+#endif
 
 #include "Network_HS.h"
 #include "DomusKit.h"
 #include "Utils.h"
 
 using namespace Utils;
+
+///////////////////////////////
+// Bilingual captive portal helpers
+
+static String portalBi(const char *th, const char *en){
+  String s;
+  s.reserve((unsigned int)(strlen(th)+strlen(en)+48));
+  s+="<span class=\"th\">";
+  s+=th;
+  s+="</span><span class=\"en\">";
+  s+=en;
+  s+="</span>";
+  return s;
+}
+
+static String formatSetupCode(const char *code){
+  if(code==NULL || strlen(code)!=8)
+    return String(code?code:"");
+  String s;
+  s.reserve(10);
+  s+=code[0]; s+=code[1]; s+=code[2]; s+='-';
+  s+=code[3]; s+=code[4]; s+='-';
+  s+=code[5]; s+=code[6]; s+=code[7];
+  return s;
+}
+
+static const char PORTAL_STYLE[]=
+  "<style>"
+  "*{box-sizing:border-box}"
+  "body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:linear-gradient(160deg,#eef2ff,#f8fafc 45%,#ecfeff);min-height:100vh;color:#0f172a}"
+  ".wrap{max-width:440px;margin:0 auto;padding:18px 14px 32px}"
+  ".top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}"
+  ".brand{font-weight:700;font-size:18px;letter-spacing:-.02em}"
+  ".lang{display:flex;gap:4px;align-items:center;background:#fff;border:1px solid #e2e8f0;border-radius:999px;padding:4px 6px;font-size:13px;color:#94a3b8}"
+  ".lang button{border:0;background:transparent;color:#64748b;font:inherit;font-weight:600;padding:4px 8px;border-radius:999px;cursor:pointer}"
+  ".lang button.on{background:#2563eb;color:#fff}"
+  ".card{background:#fff;border:1px solid #e2e8f0;border-radius:20px;box-shadow:0 12px 32px rgba(15,23,42,.08);padding:20px}"
+  "h1{font-size:22px;margin:0 0 8px}"
+  "p{color:#475569;line-height:1.45;margin:0 0 12px;font-size:14px;word-break:break-word}"
+  "label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px;color:#334155}"
+  "input{width:100%;font-size:16px;padding:12px 13px;border:1px solid #cbd5e1;border-radius:12px;outline:none;background:#fff;color:#0f172a}"
+  "input:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.15)}"
+  ".row{display:flex;gap:8px}"
+  ".row input{flex:1;min-width:0}"
+  ".btn{border:0;border-radius:12px;font:inherit;font-weight:700;font-size:15px;padding:12px 16px;cursor:pointer;background:#2563eb;color:#fff;width:100%;margin-top:16px;display:inline-block;text-align:center;text-decoration:none}"
+  ".btn.secondary{background:#f1f5f9;color:#0f172a;border:1px solid #e2e8f0}"
+  ".btn.small{width:auto;margin:0;padding:11px 12px;font-size:14px;white-space:nowrap}"
+  ".link{display:block;text-align:center;margin-top:12px;color:#2563eb;font-weight:600;text-decoration:none;font-size:14px}"
+  ".alert{padding:11px 13px;border-radius:12px;font-size:14px;margin-bottom:12px;line-height:1.45}"
+  ".err{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}"
+  ".nets{display:flex;flex-direction:column;gap:8px;max-height:220px;overflow:auto;margin:10px 0 4px}"
+  ".net{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;padding:10px 12px;font:inherit;color:inherit;cursor:pointer}"
+  ".net.sel{border-color:#2563eb;background:#eff6ff}"
+  ".net .ssid{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+  ".sig{display:flex;align-items:center;gap:6px;color:#64748b;font-size:12px;white-space:nowrap}"
+  ".bars{display:inline-flex;gap:2px;align-items:flex-end;height:14px}"
+  ".bars i{width:3px;background:#16a34a;border-radius:1px;display:block}"
+  ".bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:7px}.bars i:nth-child(3){height:10px}.bars i:nth-child(4){height:13px}"
+  ".bars.b1 i:nth-child(n+2),.bars.b2 i:nth-child(n+3),.bars.b3 i:nth-child(n+4){background:#d1d5db}"
+  ".hint{font-size:12px;color:#64748b;margin-top:5px;line-height:1.4}"
+  ".qrbox{text-align:center;margin:10px 0 2px}"
+  ".qrbox svg{display:block;width:180px;height:180px;max-width:100%;margin:0 auto;border-radius:8px;background:#fff}"
+  ".code{font-size:26px;letter-spacing:3px;font-weight:800;text-align:center;margin:8px 0 4px;font-variant-numeric:tabular-nums}"
+  ".center{text-align:center}"
+  ".spin{width:34px;height:34px;border:4px solid #dbeafe;border-top-color:#2563eb;border-radius:50%;margin:12px auto 16px;animation:s 1s linear infinite}"
+  "@keyframes s{to{transform:rotate(360deg)}}"
+  ".lang-en .th{display:none!important}"
+  ".lang-th .en{display:none!important}"
+  "</style>";
+
+static const char PORTAL_SCRIPT[]=
+  "<script>"
+  "function setLang(l){"
+  "var b=document.body;"
+  "b.className=(b.className.replace(/\\blang-(th|en)\\b/g,'').replace(/\\s+/g,' ').trim()+' lang-'+l).trim();"
+  "document.documentElement.lang=l;"
+  "var t=document.getElementById('bth'),e=document.getElementById('ben');"
+  "if(t)t.className=(l==='th'?'on':'');"
+  "if(e)e.className=(l==='en'?'on':'');"
+  "try{localStorage.setItem('dk_lang',l);}catch(err){}"
+  "}"
+  "(function(){"
+  "var l=null;"
+  "try{l=localStorage.getItem('dk_lang');}catch(err){}"
+  "if(l!=='th'&&l!=='en')l=((navigator.language||'en').toLowerCase().indexOf('th')===0)?'th':'en';"
+  "setLang(l);"
+  "})();"
+  "function togglePwd(){"
+  "var i=document.getElementById('pwd');if(!i)return;"
+  "var show=(i.type==='password');"
+  "i.type=show?'text':'password';"
+  "var a=document.getElementById('pwdOn'),b=document.getElementById('pwdOff');"
+  "if(a&&b){a.style.display=show?'none':'inline';b.style.display=show?'inline':'none';}"
+  "}"
+  "function pick(el){"
+  "var i=document.getElementById('ssid');if(!i)return;"
+  "i.value=el.getAttribute('data-ssid')||'';"
+  "var n=document.querySelectorAll('.net');"
+  "for(var k=0;k<n.length;k++)n[k].classList.remove('sel');"
+  "el.classList.add('sel');"
+  "i.focus();"
+  "}"
+  "</script>";
+
+static String portalPage(const String &content, int refreshSeconds=0){
+  String html;
+  html.reserve((unsigned int)(content.length()+7000));
+  html+="<!doctype html><html lang=\"th\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>DomusKit Setup</title>";
+  if(refreshSeconds>0){
+    html+="<meta http-equiv=\"refresh\" content=\"";
+    html+=(unsigned int)refreshSeconds;
+    html+=";url=/wifi-status\">";
+  }
+  html+=PORTAL_STYLE;
+  html+="</head><body class=\"lang-th\"><div class=\"wrap\"><div class=\"top\"><div class=\"brand\">DomusKit</div><div class=\"lang\"><button id=\"bth\" type=\"button\" onclick=\"setLang('th')\">ไทย</button><span>|</span><button id=\"ben\" type=\"button\" onclick=\"setLang('en')\">EN</button></div></div><div class=\"card\">";
+  html+=content;
+  html+="</div></div>";
+  html+=PORTAL_SCRIPT;
+  html+="</body></html>";
+  return html;
+}
+
+static int wifiBars(int rssi){
+  if(rssi>=-55) return 4;
+  if(rssi>=-67) return 3;
+  if(rssi>=-78) return 2;
+  return 1;
+}
+
+static boolean parseSetupCode(const char *in, int inLen, char *out){
+  int n=0;
+  for(int i=0;i<inLen;i++){
+    char ch=in[i];
+    if(ch==' ' || ch=='-')
+      continue;
+    if(!isdigit((unsigned char)ch) || n>=8){
+      out[0]='\0';
+      return(false);
+    }
+    out[n++]=ch;
+  }
+  out[n]='\0';
+  return(n==8);
+}
+
+static boolean portalHostIsLocal(const char *body){
+  const char *p=body?strstr(body,"\r\n"):NULL;
+  while(p && *p){
+    p+=2;
+    if(!*p)
+      break;
+    if(!strncasecmp(p,"Host:",5)){
+      p+=5;
+      while(*p==' ' || *p=='\t')
+        p++;
+      const char *e=p;
+      while(*e && *e!='\r' && *e!='\n')
+        e++;
+      const char *colon=p;
+      while(colon<e && *colon!=':')
+        colon++;
+      size_t n=(size_t)(colon-p);
+      return(n==11 && !strncasecmp(p,"192.168.4.1",11));
+    }
+    p=strstr(p,"\r\n");
+  }
+  return(true);
+}
+
+static boolean portalIsProbePath(const char *path){
+  static const char *probes[]={"/hotspot-detect.html","/library/test/success.html","/generate_204","/gen_204","/connecttest.txt","/ncsi.txt","/redirect"};
+  for(size_t i=0;i<sizeof(probes)/sizeof(probes[0]);i++){
+    if(!strcmp(path,probes[i]))
+      return(true);
+  }
+  return(false);
+}
+
+static void sendPortalRedirect(NetworkClient &client){
+  const char *resp="HTTP/1.1 302 Found\r\nLocation: http://192.168.4.1/\r\nConnection: close\r\n\r\n";
+  LOG2("\n>>>>>>>>>> ");
+  LOG2(client.remoteIP());
+  LOG2(" >>>>>>>>>>\n");
+  LOG2(resp);
+  client.print(resp);
+  LOG2("------------ SENT! --------------\n");
+  delay(1);
+  client.stop();
+}
+
+static String buildLandingContent(Network_HS &net, const String &error){
+  String c;
+  c.reserve(5000);
+  if(error.length()>0){
+    c+="<div class=\"alert err\">";
+    c+=error;
+    c+="</div>";
+  }
+  c+="<h1>";
+  c+=portalBi("ตั้งค่าอุปกรณ์ DomusKit","Set up your DomusKit");
+  c+="</h1><p>";
+  c+=portalBi("เลือกเครือข่าย Wi-Fi หรือพิมพ์ชื่อเครือข่าย แล้วกรอกรหัสผ่านและรหัสตั้งค่าอุปกรณ์","Choose a Wi-Fi network or type its name, then enter the password and setup code.");
+  c+="</p>";
+
+  c+="<div style=\"display:flex;align-items:center;justify-content:space-between;margin-top:14px\"><label style=\"margin:0\">";
+  c+=portalBi("เครือข่าย Wi-Fi ที่พบ","Wi-Fi networks");
+  c+="</label><a class=\"btn secondary small\" href=\"/rescan\">";
+  c+=portalBi("สแกนใหม่","Refresh");
+  c+="</a></div><div class=\"nets\">";
+  if(net.numSSID<=0){
+    c+="<p style=\"margin:4px 0\">";
+    c+=portalBi("ไม่พบเครือข่าย กรุณากดสแกนใหม่","No networks found. Tap Refresh.");
+    c+="</p>";
+  } else {
+    for(int i=0;i<net.numSSID;i++){
+      String ssid=Utils::escapeHTML(net.ssidList[i]);
+      int rssi=net.rssiList?net.rssiList[i]:-100;
+      c+="<button type=\"button\" class=\"net\" data-ssid=\"";
+      c+=ssid;
+      c+="\" onclick=\"pick(this)\"><span class=\"ssid\">";
+      c+=ssid;
+      c+="</span><span class=\"sig\"><span class=\"bars b";
+      c+=(unsigned int)wifiBars(rssi);
+      c+="\"><i></i><i></i><i></i><i></i></span>";
+      c+=rssi;
+      c+=" dBm</span></button>";
+    }
+  }
+  c+="</div>";
+
+  c+="<form action=\"/configure\" method=\"post\">";
+  c+="<label for=\"ssid\">";
+  c+=portalBi("ชื่อเครือข่าย Wi-Fi (SSID)","Wi-Fi network name (SSID)");
+  c+="</label><input id=\"ssid\" name=\"network\" type=\"text\" maxlength=\"32\" required autocomplete=\"off\" value=\"";
+  c+=Utils::escapeHTML(net.wifiData.ssid);
+  c+="\" placeholder=\"My Wi-Fi\">";
+
+  c+="<label for=\"pwd\">";
+  c+=portalBi("รหัสผ่าน Wi-Fi","Wi-Fi password");
+  c+="</label><div class=\"row\"><input id=\"pwd\" name=\"pwd\" type=\"password\" maxlength=\"64\" autocomplete=\"off\"><button type=\"button\" class=\"btn secondary small\" onclick=\"togglePwd()\"><span id=\"pwdOn\">";
+  c+=portalBi("แสดง","Show");
+  c+="</span><span id=\"pwdOff\" style=\"display:none\">";
+  c+=portalBi("ซ่อน","Hide");
+  c+="</span></button></div>";
+
+  const char *cur=domusKit.getSetupCode();
+  boolean haveCode=(cur!=NULL && strlen(cur)==8);
+  c+="<label for=\"code\">";
+  c+=portalBi("รหัสตั้งค่าอุปกรณ์ (8 หลัก)","HomeKit setup code (8 digits)");
+  c+="</label><input id=\"code\" name=\"code\" type=\"tel\" inputmode=\"numeric\" pattern=\"[0-9]{8}\" maxlength=\"8\" autocomplete=\"off\" placeholder=\"";
+  c+=haveCode?cur:"12345678";
+  c+="\"><div class=\"hint\">";
+  if(haveCode){
+    c+=portalBi("รหัสปัจจุบัน: ","Current code: ");
+    c+=formatSetupCode(cur);
+    c+=portalBi(" (เว้นว่างไว้เพื่อใช้รหัสเดิม)"," (leave blank to keep current code)");
+  } else {
+    c+=portalBi("เว้นว่างไว้เพื่อใช้รหัสเดิม หรือกำหนดรหัส 8 หลักใหม่","Leave blank to keep the current code, or enter a new 8-digit code.");
+  }
+  c+="</div>";
+  c+="<button class=\"btn\" type=\"submit\">";
+  c+=portalBi("บันทึกและเชื่อมต่อ","Save & Connect");
+  c+="</button></form><a class=\"link\" href=\"/cancel\">";
+  c+=portalBi("ยกเลิกการตั้งค่า","Cancel setup");
+  c+="</a>";
+  return c;
+}
 
 ///////////////////////////////
 // Bounded HTTP request reader for captive-portal configuration
@@ -148,24 +417,48 @@ void Network_HS::scan(){
     free(ssidList);
   }
   ssidList=NULL;
+  if(rssiList){
+    free(rssiList);
+    rssiList=NULL;
+  }
   numSSID=0;
 
   if(n<=0)
     return;
 
   ssidList=(char **)hs_calloc(n,sizeof(char *));
+  rssiList=(int *)hs_calloc(n,sizeof(int));
 
   for(int i=0;i<n;i++){
-    boolean found=false;
+    int found=-1;
     for(int j=0;j<numSSID;j++){
-      if(!strcmp(WiFi.SSID(i).c_str(),ssidList[j]))
-        found=true;
+      if(!strcmp(WiFi.SSID(i).c_str(),ssidList[j])){
+        found=j;
+        break;
+      }
     }
-    if(!found){
+    if(found<0){
       ssidList[numSSID]=(char *)hs_calloc(WiFi.SSID(i).length()+1,sizeof(char));
       sprintf(ssidList[numSSID],"%s",WiFi.SSID(i).c_str());
+      rssiList[numSSID]=WiFi.RSSI(i);
       numSSID++;
+    } else if(WiFi.RSSI(i)>rssiList[found]){
+      rssiList[found]=WiFi.RSSI(i);
     }
+  }
+
+  // Sort unique networks by strongest RSSI first
+  for(int i=1;i<numSSID;i++){
+    int r=rssiList[i];
+    char *s=ssidList[i];
+    int j=i-1;
+    while(j>=0 && rssiList[j]<r){
+      rssiList[j+1]=rssiList[j];
+      ssidList[j+1]=ssidList[j];
+      j--;
+    }
+    rssiList[j+1]=r;
+    ssidList[j+1]=s;
   }
 
 }
@@ -213,6 +506,83 @@ boolean Network_HS::allowedCode(char *s){
 
 ///////////////////////////////
 
+#if DK_ENABLE_CAPTIVE_DNS
+static void processCaptiveDNS(WiFiUDP &udp){
+  int packetSize=udp.parsePacket();
+  if(packetSize<=0)
+    return;
+
+  if(packetSize<12 || packetSize>512){                  // ignore malformed/oversized datagrams
+    uint8_t sink[64];
+    while(udp.available()>0)
+      udp.read(sink,sizeof(sink));
+    return;
+  }
+
+  uint8_t query[512];
+  int len=udp.read(query,sizeof(query));
+  if(len!=packetSize || len<12)
+    return;
+  if((query[2]&0x80)!=0)                                // QR must be 0 (query)
+    return;
+  if((query[2]&0x78)!=0)                                // standard query opcode only
+    return;
+  uint16_t qdcount=(uint16_t)((query[4]<<8)|query[5]);
+  if(qdcount<1)
+    return;
+
+  int pos=12;
+  boolean rootFound=false;
+  int labels=0;
+  while(pos<len){
+    uint8_t l=query[pos];
+    if(l==0){
+      pos++;
+      rootFound=true;
+      break;
+    }
+    if((l&0xC0)!=0 || l>63)                             // reject compression pointers / bad labels
+      return;
+    pos++;
+    if(pos+(int)l>len)                                  // labels must never read past packet length
+      return;
+    pos+=(int)l;
+    if(++labels>128)
+      return;
+  }
+  if(!rootFound || pos+4>len)                           // need QTYPE + QCLASS after QNAME
+    return;
+  int questionEnd=pos+4;
+
+  uint8_t resp[528];
+  memcpy(resp,query,(size_t)questionEnd);
+  resp[2]=(uint8_t)(0x84 | (query[2]&0x01));            // QR=1, AA=1, preserve RD
+  resp[3]=0x80;                                         // RA=1, RCODE=0
+  resp[4]=0; resp[5]=1;                                 // QDCOUNT=1
+  resp[6]=0; resp[7]=1;                                 // ANCOUNT=1
+  resp[8]=0; resp[9]=0;                                 // NSCOUNT=0
+  resp[10]=0; resp[11]=0;                               // ARCOUNT=0
+
+  int o=questionEnd;
+  resp[o++]=0xC0; resp[o++]=0x0C;                       // pointer to question QNAME
+  resp[o++]=0x00; resp[o++]=0x01;                       // TYPE A
+  resp[o++]=0x00; resp[o++]=0x01;                       // CLASS IN
+  resp[o++]=0x00; resp[o++]=0x00; resp[o++]=0x00; resp[o++]=60; // TTL 60
+  resp[o++]=0x00; resp[o++]=0x04;                       // RDLENGTH 4
+  IPAddress ip=WiFi.softAPIP();
+  resp[o++]=(uint8_t)ip[0];
+  resp[o++]=(uint8_t)ip[1];
+  resp[o++]=(uint8_t)ip[2];
+  resp[o++]=(uint8_t)ip[3];
+
+  udp.beginPacket(udp.remoteIP(),udp.remotePort());
+  udp.write(resp,(size_t)o);
+  udp.endPacket();
+}
+#endif
+
+///////////////////////////////
+
 void Network_HS::apConfigure(){
 
   setupCode[0]='\0';
@@ -231,13 +601,12 @@ void Network_HS::apConfigure(){
   NetworkServer apServer(80);
   client=0;
     
-  const byte DNS_PORT = 53;
-  DNSServer dnsServer;
-  IPAddress apIP(192, 168, 4, 1);
-
   WiFi.mode(WIFI_AP_STA);
   WiFi.softAP(apSSID,apPassword);             // start access point
-  dnsServer.start(DNS_PORT, "*", apIP);       // start DNS server that resolves every request to the address of this device
+#if DK_ENABLE_CAPTIVE_DNS
+  WiFiUDP dnsUdp;
+  dnsUdp.begin(53);                           // lightweight captive DNS on UDP port 53
+#endif
   apServer.begin();
 
   alarmTimeOut=millis()+lifetime;            // Access Point will shut down when alarmTimeOut is reached
@@ -251,10 +620,16 @@ void Network_HS::apConfigure(){
       LOG0("\n*** Access Point Terminated.  Restarting...\n\n");
       domusKit.setStatus(HS_AP_TERMINATED);
       domusKit.controlButton->wait();
+#if DK_ENABLE_CAPTIVE_DNS
+      dnsUdp.stop();
+#endif
       domusKit.reboot();
     }
 
     if(millis()>alarmTimeOut){
+#if DK_ENABLE_CAPTIVE_DNS
+      dnsUdp.stop();
+#endif
       WiFi.softAPdisconnect(true);           // terminate connections and shut down captive access point
       delay(100);
       if(apStatus==1){
@@ -271,7 +646,9 @@ void Network_HS::apConfigure(){
       }
     }
 
-    dnsServer.processNextRequest();
+#if DK_ENABLE_CAPTIVE_DNS
+    processCaptiveDNS(dnsUdp);
+#endif
 
     if((client=apServer.accept())){                       // found a new HTTP client
       LOG2("=======================================\n");
@@ -338,156 +715,256 @@ void Network_HS::apConfigure(){
 ///////////////////////////////
 
 void Network_HS::processRequest(char *body, char *formData){
-  
-  String responseHead="HTTP/1.1 200 OK\r\nContent-type: text/html; charset=utf-8\r\n\r\n";
 
-  String messageHead= "<html>"
-                        "<head>"
-                          "<meta charset=\"utf-8\">"
-                          "<title>DomusKit Setup</title>"
-                          "<style>"
-                            "p{font-size:300%; margin:1em}"
-                            "label{font-size:300%; margin:1em}"
-                            "input{font-size:250%; margin:1em}"
-                            "button{font-size:250%; margin:1em}"
-                            "body{background-color:lightyellow}"
-                          "</style>";
-  
-  String messageBody= "<body><center><p><b>DomusKit Setup</b></p></center>";
+  char method[8]="";
+  char path[64]="";
+  if(body){
+    const char *sp=strchr(body,' ');
+    if(sp){
+      int ml=(int)(sp-body);
+      if(ml>7)
+        ml=7;
+      for(int i=0;i<ml;i++)
+        method[i]=body[i];
+      const char *p=sp+1;
+      int pl=0;
+      while(*p && *p!=' ' && *p!='\r' && *p!='\n' && *p!='?' && pl<63)
+        path[pl++]=*p++;
+      path[pl]='\0';
+    }
+  }
 
-  if(!strncmp(body,"POST /configure ",16) &&                              // POST CONFIGURE
-     strstr(body,"Content-Type: application/x-www-form-urlencoded")){     // check that content is from a form
+  boolean isGet=!strcmp(method,"GET");
+  boolean isPost=!strcmp(method,"POST");
 
-    LOG2(formData);                                                       // print form data
+  if(!portalHostIsLocal(body) || (isGet && portalIsProbePath(path))){
+    sendPortalRedirect(client);
+    return;
+  }
+
+  String messageBody;
+  int refreshSeconds=0;
+
+  if(isPost && !strcmp(path,"/configure") && strcasestr(body,"application/x-www-form-urlencoded")){
+
+    LOG2(formData);
     LOG2("\n------------ END DATA! ------------\n");
-               
     LOG1("In Post Configure...\n");
 
-    getFormValue(formData,"network",wifiData.ssid,MAX_SSID);
-    getFormValue(formData,"pwd",wifiData.pwd,MAX_PWD);
+    char ssidBuf[MAX_SSID+1]="";
+    char pwdBuf[MAX_PWD+1]="";
+    getFormValue(formData,"network",ssidBuf,MAX_SSID);
+    getFormValue(formData,"pwd",pwdBuf,MAX_PWD);
 
-    domusKit.setStatus(HS_WIFI_CONNECTING);
-
-    messageHead+= "<meta http-equiv = \"refresh\" content = \"" + String(domusKit.wifiTimeCounter/1000) + "; url = /wifi-status\" />";
-
-    messageBody+= "<p>Initiating WiFi connection to:</p><p><b>" + escapeHTML(wifiData.ssid) + "</b></p>"
-                  "<p>(waiting " + String((domusKit.wifiTimeCounter++)/1000) + " seconds to check for response)</p>";
-                  
-    WiFi.begin(wifiData.ssid,wifiData.pwd);              
-  
-  } else
-
-  if(!strncmp(body,"POST /save ",11)){                                    // GET SAVE
-    char codeBuf[32];
+    char codeBuf[32]="";
+    char codeClean[10]="";
     int codeLen=getFormValue(formData,"code",codeBuf,sizeof(codeBuf)-1);
     boolean codeOK=true;
-
-    setupCode[0]='\0';
     if(codeLen>0){
-      codeOK=(codeLen==8);
-      for(int i=0;i<codeLen && codeOK;i++){
-        if(!isdigit((unsigned char)codeBuf[i]))
-          codeOK=false;
-      }
-      if(codeOK && !allowedCode(codeBuf))
+      codeOK=parseSetupCode(codeBuf,codeLen,codeClean);
+      if(codeOK && !allowedCode(codeClean))
         codeOK=false;
-      if(codeOK)
-        strcpy(setupCode,codeBuf);
     }
 
-    if(codeOK){
-      messageBody+= "<p><b>Settings saved!</b></p><p>Restarting DomusKit.</p><p>Closing window...</p>";
-      alarmTimeOut=millis()+2000;
-      apStatus=1;
-      
+    if(!codeOK){
+      domusKit.setStatus(HS_AP_CONNECTED);
+      String err;
+      err+="<span class=\"th\">รหัสตั้งค่าไม่ถูกต้อง ต้องเป็นตัวเลข 8 หลักและไม่เป็นรหัสที่ง่ายเกินไป</span>";
+      err+="<span class=\"en\">Invalid setup code. Use 8 digits and avoid simple codes.</span>";
+      messageBody=buildLandingContent(*this,err);
     } else {
-    messageHead+= "<meta http-equiv = \"refresh\" content = \"4; url = /wifi-status\" />";
-    messageBody+= "<p><b>Invalid or Disallowed Setup Code!</b></p><p>Returning to configuration page...</p>";
+      strcpy(wifiData.ssid,ssidBuf);
+      strcpy(wifiData.pwd,pwdBuf);
+      if(codeClean[0])
+        strcpy(setupCode,codeClean);
+      else
+        setupCode[0]='\0';
+      domusKit.setStatus(HS_WIFI_CONNECTING);
+      String waitStr;
+      waitStr+=(unsigned int)(domusKit.wifiTimeCounter/1000);
+      messageBody+="<div class=\"spin\"></div><h1 class=\"center\">";
+      messageBody+=portalBi("กำลังเชื่อมต่อ...","Connecting...");
+      messageBody+="</h1><p class=\"center\">";
+      messageBody+=portalBi("เครือข่าย: ","Network: ");
+      messageBody+="<b>";
+      messageBody+=Utils::escapeHTML(wifiData.ssid);
+      messageBody+="</b></p><p class=\"center\">";
+      messageBody+=portalBi("กรุณารอ ","Please wait ");
+      messageBody+=waitStr;
+      messageBody+=portalBi(" วินาที ระบบกำลังตรวจสอบการเชื่อมต่อ"," seconds while the connection is tested.");
+      messageBody+="</p><a class=\"btn secondary\" href=\"/cancel\">";
+      messageBody+=portalBi("ยกเลิก","Cancel");
+      messageBody+="</a>";
+      refreshSeconds=(int)(domusKit.wifiTimeCounter/1000);
+      if(refreshSeconds<1)
+        refreshSeconds=1;
+      domusKit.wifiTimeCounter++;
+      WiFi.begin(wifiData.ssid,wifiData.pwd);
     }
-    
+
   } else
 
-  if(!strncmp(body,"GET /cancel ",12)){                                   // GET CANCEL
-    messageBody+= "<p><b>Configuration Canceled!</b></p><p>Restarting DomusKit.</p><p>Closing window...</p>";
-    alarmTimeOut=millis()+2000;
-    apStatus=-1;
-    
-  } else
-
-  if(!strncmp(body,"GET /wifi-status ",17)){                              // GET WIFI-STATUS
+  if(isGet && !strcmp(path,"/wifi-status")){
 
     LOG1("In Get WiFi Status...\n");
 
     if(WiFi.status()!=WL_CONNECTED){
-      messageHead+= "<meta http-equiv = \"refresh\" content = \"" + String(domusKit.wifiTimeCounter/1000) + "; url = /wifi-status\" />";
-      messageBody+= "<p>Re-initiating connection to:</p><p><b>" + escapeHTML(wifiData.ssid) + "</b></p>";
-      messageBody+= "<p>(waiting " + String((domusKit.wifiTimeCounter++)/1000) + " seconds to check for response)</p>";
-      messageBody+= "<p>Access Point termination in " + String((alarmTimeOut-millis())/1000) + " seconds.</p>";
-      messageBody+= "<center><button onclick=\"document.location='/hotspot-detect.html'\">Cancel</button></center>";
-      WiFi.begin(wifiData.ssid,wifiData.pwd);
-      
+      if(wifiData.ssid[0])
+        WiFi.begin(wifiData.ssid,wifiData.pwd);
+      String waitStr;
+      waitStr+=(unsigned int)(domusKit.wifiTimeCounter/1000);
+      messageBody+="<div class=\"spin\"></div><h1 class=\"center\">";
+      messageBody+=portalBi("กำลังเชื่อมต่อ...","Connecting...");
+      messageBody+="</h1><p class=\"center\">";
+      messageBody+=portalBi("เครือข่าย: ","Network: ");
+      messageBody+="<b>";
+      messageBody+=Utils::escapeHTML(wifiData.ssid);
+      messageBody+="</b></p><p class=\"center\">";
+      messageBody+=portalBi("รอ ","Waiting ");
+      messageBody+=waitStr;
+      messageBody+=portalBi(" วินาที เพื่อตรวจสอบการเชื่อมต่อ"," seconds to check for a connection.");
+      messageBody+="</p>";
+      if((long)(alarmTimeOut-millis())>0){
+        messageBody+="<p class=\"center\">";
+        messageBody+=portalBi("Access Point จะปิดใน ","Access Point closes in ");
+        messageBody+=(unsigned int)((alarmTimeOut-millis())/1000);
+        messageBody+=portalBi(" วินาที"," seconds");
+        messageBody+="</p>";
+      }
+      messageBody+="<a class=\"btn secondary\" href=\"/cancel\">";
+      messageBody+=portalBi("ยกเลิก","Cancel");
+      messageBody+="</a>";
+      refreshSeconds=(int)(domusKit.wifiTimeCounter/1000);
+      if(refreshSeconds<1)
+        refreshSeconds=1;
+      domusKit.wifiTimeCounter++;
+
     } else {
 
       domusKit.setStatus(HS_AP_CONNECTED);
-          
-      messageBody+= "<p>SUCCESS! Connected to:</p><p><b>" + escapeHTML(wifiData.ssid) + "</b></p>";
-      messageBody+= "<p>You may enter new 8-digit Setup Code below, or leave blank to retain existing code.</p>";
+      if(strlen(setupCode)==8){
+        domusKit.setPairingCode(setupCode,false);
+        setupCode[0]='\0';
+      }
+      if(apStatus!=1){
+        apStatus=1;
+        alarmTimeOut=millis()+120000;                   // keep success/QR page available for 2 minutes
+      }
 
-      messageBody+= "<form action=\"/save\" method=\"post\">"
-                      "<label for=\"code\">Setup Code:</label>"
-                      "<center><input size=\"32\" type=\"tel\" id=\"code\" name=\"code\" placeholder=\"12345678\" pattern=\"[0-9]{8}\" maxlength=8></center>"
-                      "<center><input style=\"font-size:300%\" type=\"submit\" value=\"SAVE Settings\"></center>"
-                    "</form>";
-                    
-      messageBody+= "<center><button style=\"font-size:300%\" onclick=\"document.location='/cancel'\">CANCEL Configuration</button></center>";
+      const char *code=domusKit.getSetupCode();
+      String svg=domusKit.getQRSvg(180);
+      messageBody+="<h1 class=\"center\">";
+      messageBody+=portalBi("เชื่อมต่อสำเร็จ!","Connected!");
+      messageBody+="</h1><p class=\"center\">";
+      messageBody+=portalBi("เชื่อมต่อกับ ","Connected to ");
+      messageBody+="<b>";
+      messageBody+=Utils::escapeHTML(wifiData.ssid);
+      messageBody+="</b></p>";
+      if(svg.length()>0){
+        messageBody+="<div class=\"qrbox\">";
+        messageBody+=svg;
+        messageBody+="</div>";
+      }
+      if(code!=NULL && strlen(code)==8){
+        messageBody+="<div class=\"code\">";
+        messageBody+=formatSetupCode(code);
+        messageBody+="</div><p class=\"center\">";
+        messageBody+=portalBi("สแกน QR หรือกรอกรหัสนี้ในแอป Apple Home","Scan the QR code or enter this code in the Apple Home app.");
+        messageBody+="</p>";
+      } else {
+        messageBody+="<div class=\"alert err\">";
+        messageBody+=portalBi("ไม่สามารถอ่านรหัสตั้งค่าปัจจุบันได้ กรุณาตั้งรหัสใหม่","Current setup code is unknown. Please set a new code.");
+        messageBody+="</div>";
+      }
+      messageBody+="<form action=\"/save\" method=\"post\"><button class=\"btn\" type=\"submit\">";
+      messageBody+=portalBi("เสร็จสิ้น","Done");
+      messageBody+="</button></form>";
     }
-  
-  } else                                                                
 
-  if(!strncmp(body,"GET /domuskit-landing ",22)){
+  } else
+
+  if(isGet && !strcmp(path,"/rescan")){
+    scan();
+    domusKit.setStatus(HS_AP_CONNECTED);
+    sendPortalRedirect(client);
+    return;
+
+  } else
+
+  if(isGet && (!strcmp(path,"/") || !strcmp(path,"/domuskit-landing"))){
     LOG1("In Landing Page...\n");
-
     domusKit.setStatus(HS_AP_CONNECTED);
     domusKit.wifiTimeCounter.reset();
+    messageBody=buildLandingContent(*this,String(""));
 
-    messageBody+= "<p>Welcome to DomusKit! This page allows you to configure the above DomusKit device to connect to your WiFi network.</p>"
-                  "<p>The LED on this device should be <em>double-blinking</em> during this configuration.</p>"
-                  "<form action=\"/configure\" method=\"post\">"
-                    "<label for=\"ssid\">WiFi Network:</label>"
-                    "<center><input size=\"32\" list=\"network\" name=\"network\" placeholder=\"Choose or Type\" required maxlength=" + String(MAX_SSID) + "></center>"
-                    "<datalist id=\"network\">";
+  } else
 
-    for(int i=0;i<numSSID;i++)
-      messageBody+=   "<option value=\"" + escapeHTML(ssidList[i]) + "\">" + escapeHTML(ssidList[i]) + "</option>";
-    
-    messageBody+=   "</datalist><br><br>"
-                    "<label for=\"pwd\">WiFi Password:</label>"
-                    "<center><input size=\"32\" type=\"password\" id=\"pwd\" name=\"pwd\" required maxlength=" + String(MAX_PWD) + "></center>"
-                    "<br><br>"
-                    "<center><input style=\"font-size:300%\" type=\"submit\" value=\"SUBMIT\"></center>"
-                  "</form>"
-                  "<center><button style=\"font-size:300%\" onclick=\"document.location='/cancel'\">CANCEL Configuration</button></center>";                                    
-  } else 
-  
-  if(!strstr(body,"wispr")){
-    responseHead="HTTP/1.1 302 Found\r\nLocation: /domuskit-landing\r\n\r\n";
+  if(isPost && !strcmp(path,"/save")){
+    char codeBuf[32]="";
+    char codeClean[10]="";
+    int codeLen=getFormValue(formData,"code",codeBuf,sizeof(codeBuf)-1);
+    boolean codeOK=true;
+    if(codeLen>0){
+      codeOK=parseSetupCode(codeBuf,codeLen,codeClean);
+      if(codeOK && !allowedCode(codeClean))
+        codeOK=false;
+      if(codeOK)
+        strcpy(setupCode,codeClean);
+    }
+    if(!codeOK){
+      String err;
+      err+="<span class=\"th\">รหัสตั้งค่าไม่ถูกต้อง ต้องเป็นตัวเลข 8 หลักและไม่เป็นรหัสที่ง่ายเกินไป</span>";
+      err+="<span class=\"en\">Invalid setup code. Use 8 digits and avoid simple codes.</span>";
+      messageBody+="<div class=\"alert err\">";
+      messageBody+=err;
+      messageBody+="</div><a class=\"btn secondary\" href=\"/\">";
+      messageBody+=portalBi("กลับไปตั้งค่า","Back to setup");
+      messageBody+="</a>";
+    } else {
+      if(strlen(setupCode)==8){
+        domusKit.setPairingCode(setupCode,false);
+        setupCode[0]='\0';
+      }
+      messageBody+="<h1 class=\"center\">";
+      messageBody+=portalBi("บันทึกการตั้งค่าแล้ว!","Settings saved!");
+      messageBody+="</h1><p class=\"center\">";
+      messageBody+=portalBi("อุปกรณ์กำลังรีสตาร์ท...","Restarting DomusKit...");
+      messageBody+="</p>";
+      alarmTimeOut=millis()+2000;
+      apStatus=1;
+    }
+
+  } else
+
+  if(isGet && !strcmp(path,"/cancel")){
+    messageBody+="<h1 class=\"center\">";
+    messageBody+=portalBi("ยกเลิกการตั้งค่าแล้ว","Configuration canceled");
+    messageBody+="</h1><p class=\"center\">";
+    messageBody+=portalBi("อุปกรณ์กำลังรีสตาร์ท...","Restarting DomusKit...");
+    messageBody+="</p>";
+    alarmTimeOut=millis()+2000;
+    apStatus=-1;
+
+  } else {
+    sendPortalRedirect(client);
+    return;
   }
 
-  messageHead+= "</head>";            // close out head tag
-  messageBody+= "</body></html>";     // close out body and html tags
+  String page=portalPage(messageBody,refreshSeconds);
+  const char *responseHead="HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n";
 
   LOG2("\n>>>>>>>>>> ");
   LOG2(client.remoteIP());
   LOG2(" >>>>>>>>>>\n");
   LOG2(responseHead);
-  LOG2(messageHead);
-  LOG2(messageBody);
+  LOG2(page);
   LOG2("\n");
   client.print(responseHead);
-  client.print(messageHead);
-  client.print(messageBody);
+  client.print(page);
   LOG2("------------ SENT! --------------\n");
-    
+  delay(1);
+  client.stop();
+
 } // processRequest
 
 //////////////////////////////////////

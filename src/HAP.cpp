@@ -30,6 +30,8 @@
 #include <ESPmDNS.h>
 #include <sodium.h>
 #include <mbedtls/version.h>
+#include <esp_random.h>
+#include <ctype.h>
 
 #include "HAP.h"
 
@@ -193,6 +195,28 @@ static int parseHTTPHeader(uint8_t *httpBuf, char *&headerEnd, int &cLen, size_t
 
 //////////////////////////////////////
 
+static void generateRandomSetupCode(char *code, Network_HS &net){
+  do {
+    uint32_t r=0;
+    esp_fill_random(&r,sizeof(r));
+    snprintf(code,9,"%08lu",(unsigned long)(1u+(r%99999998u)));
+  } while(!net.allowedCode(code));
+}
+
+static void generateRandomSetupID(char *id){
+  static const char chars[]="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  int i=0;
+  while(i<4){
+    uint8_t b=0;
+    esp_fill_random(&b,1);
+    if(b<252)
+      id[i++]=chars[b%36];
+  }
+  id[4]='\0';
+}
+
+//////////////////////////////////////
+
 void HAPClient::init(){
 
   size_t len=0;                                 // required to read blobs from NVS
@@ -209,19 +233,83 @@ void HAPClient::init(){
   }
 #endif
   
+  domusKit.activeSetupCode[0]='\0';
+  if(nvs_get_str(domusKit.hapNVS,"AUTOCODE",NULL,&len)==ESP_OK && len==sizeof(domusKit.activeSetupCode)){
+    size_t cap=sizeof(domusKit.activeSetupCode);
+    if(nvs_get_str(domusKit.hapNVS,"AUTOCODE",domusKit.activeSetupCode,&cap)==ESP_OK && strlen(domusKit.activeSetupCode)==8){
+      boolean valid=true;
+      for(int i=0;i<8;i++){
+        if(!isdigit((unsigned char)domusKit.activeSetupCode[i])){
+          valid=false;
+          break;
+        }
+      }
+      if(!valid || !domusKit.network.allowedCode(domusKit.activeSetupCode))
+        domusKit.activeSetupCode[0]='\0';
+    } else {
+      domusKit.activeSetupCode[0]='\0';
+    }
+  }
+
   if(!strlen(domusKit.qrID)){                                             // if Setup ID has not been specified in sketch
     if(nvs_get_str(domusKit.hapNVS,"SETUPID",NULL,&len)==ESP_OK && len==sizeof(domusKit.qrID)){  // check for saved value
       size_t cap=sizeof(domusKit.qrID);
-      if(nvs_get_str(domusKit.hapNVS,"SETUPID",domusKit.qrID,&cap)!=ESP_OK)
-        sprintf(domusKit.qrID,"%s",DEFAULT_QR_ID);
+      if(nvs_get_str(domusKit.hapNVS,"SETUPID",domusKit.qrID,&cap)!=ESP_OK || strlen(domusKit.qrID)!=4){
+        if(domusKit.autoSetupCode){
+          generateRandomSetupID(domusKit.qrID);
+          nvs_set_str(domusKit.hapNVS,"SETUPID",domusKit.qrID);
+          nvs_commit(domusKit.hapNVS);
+        } else {
+          sprintf(domusKit.qrID,"%s",DEFAULT_QR_ID);
+        }
+      }
+    } else if(domusKit.autoSetupCode){
+      generateRandomSetupID(domusKit.qrID);                               // unique per-device Setup ID
+      nvs_set_str(domusKit.hapNVS,"SETUPID",domusKit.qrID);
+      nvs_commit(domusKit.hapNVS);
     } else {
       sprintf(domusKit.qrID,"%s",DEFAULT_QR_ID);                          // use default
-   }
+    }
   }
 
-  if(nvs_get_blob(domusKit.srpNVS,"VERIFYDATA",NULL,&len)!=ESP_OK || len!=sizeof(Verification))  // if Pair-Setup verification code data not found in NVS
-    domusKit.setPairingCode(DEFAULT_SETUP_CODE,false);                    // create and save verification from default Pairing Setup Code
-  
+  TempBuffer<Verification> verifyData;
+  boolean hasVerifyData=false;
+  if(nvs_get_blob(domusKit.srpNVS,"VERIFYDATA",NULL,&len)==ESP_OK && len==sizeof(Verification)){
+    size_t vLen=verifyData.len();
+    if(nvs_get_blob(domusKit.srpNVS,"VERIFYDATA",verifyData,&vLen)==ESP_OK && vLen==verifyData.len())
+      hasVerifyData=true;
+  }
+
+  if(hasVerifyData && strlen(domusKit.activeSetupCode)==8){
+    uint8_t savedSalt[16];
+    size_t saltLen=sizeof(savedSalt);
+    if(nvs_get_blob(domusKit.hapNVS,"AUTOSALT",savedSalt,&saltLen)!=ESP_OK || saltLen!=sizeof(savedSalt) ||
+       memcmp(savedSalt,verifyData.get()->salt,sizeof(savedSalt))!=0){
+      domusKit.activeSetupCode[0]='\0';                                 // stale AUTOCODE: resync/ignore below
+    }
+  }
+
+  if(hasVerifyData && !domusKit.autoSetupCode && strlen(domusKit.activeSetupCode)==0){
+    SRP6A *srp=new SRP6A;
+    boolean matches=srp->verifySetupCode(domusKit.defaultSetupCode,verifyData);
+    delete srp;
+    if(matches){
+      sprintf(domusKit.activeSetupCode,"%s",domusKit.defaultSetupCode);
+      nvs_set_str(domusKit.hapNVS,"AUTOCODE",domusKit.activeSetupCode);
+      nvs_set_blob(domusKit.hapNVS,"AUTOSALT",verifyData.get()->salt,sizeof(verifyData.get()->salt));
+      nvs_commit(domusKit.hapNVS);
+    }
+  }
+
+  if(!hasVerifyData || (domusKit.autoSetupCode && strlen(domusKit.activeSetupCode)==0)){
+    if(domusKit.autoSetupCode){
+      char code[9];
+      generateRandomSetupCode(code,domusKit.network);                     // unique per-device Setup Code
+      domusKit.setPairingCode(code,false);                                // saves VERIFYDATA + AUTOCODE
+    } else {
+      domusKit.setPairingCode(domusKit.defaultSetupCode,false);           // create and save verification from default Pairing Setup Code
+    }
+  }
   boolean newAccessory=false;
   if(nvs_get_blob(domusKit.hapNVS,"ACCESSORY",NULL,&len)!=ESP_OK || len!=sizeof(accessory)){
     newAccessory=true;
@@ -1990,6 +2078,7 @@ void HAPClient::saveControllers(){
 
   if(controllerList.empty()){
     nvs_erase_key(domusKit.hapNVS,"CONTROLLERS");
+    nvs_commit(domusKit.hapNVS);
     return;
   }
 

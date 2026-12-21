@@ -37,6 +37,8 @@
 #include <vector>
 #include <list>
 #include <shared_mutex>
+#include <atomic>
+#include <mutex>
 #include <functional>
 #include <nvs.h>
 #include "Settings.h"
@@ -63,6 +65,7 @@
 #include "Network_HS.h"
 #include "HAPConstants.h"
 #include "HapQR.h"
+#include "QrCodeSvg.h"
 #include "Characteristics.h"
 #include "TLV8.h"
 
@@ -98,10 +101,12 @@ static DATA_t NULL_DATA={NULL,0};
 static TLV8 NULL_TLV{};
 
 ///////////////////////////////
-// Macros to lock/unlock poll() mutex
+// Exclusive, self-deadlock-safe poll() lock:
+//  - serializes multiple non-poll tasks that call domusKitPAUSE
+//  - skips locking when already running inside the autoPoll task (which owns pollMutex)
 
-#define domusKitPAUSE std::shared_lock pollLock(domusKit.getMutex());
-#define domusKitRESUME if(pollLock.owns_lock()){pollLock.unlock();}
+#define domusKitPAUSE std::unique_lock<std::shared_mutex> pollLock(domusKit.getMutex(), std::defer_lock); if(xTaskGetCurrentTaskHandle()!=domusKit.getAutoPollTask()){pollLock.lock();} DomusKitPollGuard dkPollGuard(domusKit, pollLock.owns_lock());
+#define domusKitRESUME if(pollLock.owns_lock()){dkPollGuard.clear(); pollLock.unlock();}
 
 ///////////////////////////////
 
@@ -287,6 +292,7 @@ class Span{
   friend class SpanOTA;
   friend class Network_HS;
   friend class HAPClient;
+  friend class DomusKitPollGuard;
   friend void init();
   
   char *displayName = NULL;                     // display name for this device - broadcast as part of Bonjour MDNS
@@ -340,6 +346,8 @@ class Span{
   unordered_map<string, string> bssidNames;
   
   const char *defaultSetupCode=DEFAULT_SETUP_CODE;            // Setup Code used for pairing
+  boolean autoSetupCode=false;                                // enables unique per-device random Setup Code generation
+  char activeSetupCode[9]="";                                 // known active 8-digit Setup Code ("" if unknown)
   uint16_t autoOffLED=0;                                      // automatic turn-off duration (in seconds) for Status LED
   int logLevel=DEFAULT_LOG_LEVEL;                             // level for writing out log messages to serial monitor
   unsigned long comModeLife=DEFAULT_COMMAND_TIMEOUT*1000;     // length of time (in milliseconds) to keep Command Mode alive before resuming normal operations
@@ -368,6 +376,7 @@ class Span{
   TaskHandle_t loopTaskHandle = NULL;               // Arduino Loop Task handle
   boolean verboseWifiReconnect = true;              // set to false to not print WiFi reconnect attempts messages
   std::shared_mutex pollMutex;                      // mutex lock for poll task
+  std::atomic<TaskHandle_t> pollOwnerTask{NULL};    // task currently holding pollMutex exclusively
   hsWatchdogTimer hsWDT;                            // general domusKit watchdog timer
   boolean mdnsStarted = false;                      // flag indicating MDNS service has started
   boolean additionalPairing = false;                // flag indicating additional Pair-Setup window is open
@@ -389,6 +398,9 @@ class Span{
   unordered_map<char, SpanUserCommand *> UserCommands;                   // map of pointers to all UserCommands
 
   void pollTask();                                                       // poll HAP Clients and process any new HAP requests
+  void setPollOwner(TaskHandle_t h){pollOwnerTask.store(h);}
+  void clearPollOwner(TaskHandle_t h){TaskHandle_t expected=h;pollOwnerTask.compare_exchange_strong(expected,NULL);}
+  boolean currentTaskHoldsPollLock(){return(pollOwnerTask.load()==xTaskGetCurrentTaskHandle());}
   void configureNetwork();                                               // configure Network services (MDNS, WebLog,  OTA, etc.) and start HAP Server
   void commandMode();                                                    // allows user to control and reset DomusKit settings with the control button
   void setStatus(HS_STATUS hst);                                         // sets hsStatus to hst, updates statusLED, and calls statusCallback
@@ -487,6 +499,13 @@ class Span{
   Span& setStatusCallback(void (*f)(HS_STATUS status)){statusCallback=f;return(*this);}  // sets an optional user-defined function to call when DomusKit status changes
   const char* statusString(HS_STATUS s);                                                 // returns char string for DomusKit status change messages
   Span& setPairingCode(const char *s, boolean progCall=true);                            // sets the Pairing Code - use is NOT recommended.  Use 'S' from CLI instead
+  Span& enableAutoSetupCode(boolean enable=true);                                        // enables unique per-device random Setup Code and Setup ID generation
+  const char *getSetupCode();                                                            // returns known active 8-digit Setup Code ("" if unknown)
+  const char *getQRID(){return(qrID);}                                                   // returns current 4-character QR Setup ID
+  String getQRPayload();                                                                 // returns "X-HM://..." pairing payload ("" if unavailable)
+  String getQRSvg(uint16_t sizePx=200);                                                  // returns inline SVG QR code for pairing payload ("" if unavailable)
+  String exportPairingData();                                                            // exports accessory and controller pairing data (newline-delimited base64)
+  boolean importPairingData(const char *data, boolean rebootAfter=false);                // validates and imports pairing data; true on success without corrupting NVS on failure
   Span& setAdditionalPairing(boolean enable=true, uint32_t timeoutSec=0, boolean closeOnPair=true);  // opens/closes optional additional Pair-Setup window
   boolean getAdditionalPairing();                                                        // returns true if additional Pair-Setup window is open, auto-expiring if needed
   void deleteStoredValues(){processSerialCommand("V");}                                  // deletes stored Characteristic values from NVS
@@ -594,6 +613,24 @@ class Span{
   IPAddress getUniqueLocalIPv6(NetworkInterface &nif);
   IPAddress getUniqueLocalIPv6(WiFiSTAClass &wifi){return(getUniqueLocalIPv6(wifi.STA));} 
 
+};
+
+class DomusKitPollGuard{
+  boolean active=false;
+  public:
+    DomusKitPollGuard(Span &s, boolean locked){
+      if(locked){
+        s.setPollOwner(xTaskGetCurrentTaskHandle());
+        active=true;
+      }
+    }
+    void clear(){
+      if(active){
+        domusKit.clearPollOwner(xTaskGetCurrentTaskHandle());
+        active=false;
+      }
+    }
+    ~DomusKitPollGuard(){clear();}
 };
 
 ///////////////////////////////

@@ -119,6 +119,27 @@ void SRP6A::createVerifyCode(const char *setupCode, Verification *vData){
 
 //////////////////////////////////////
 
+boolean SRP6A::verifySetupCode(const char *setupCode, const Verification *vData){
+
+  TempBuffer<uint8_t> tBuf(80);
+  TempBuffer<uint8_t> tHash(64);
+  char *icp;
+
+  asprintf(&icp,"%s:%.3s-%.2s-%.3s",I,setupCode,setupCode+3,setupCode+5);
+  memcpy(tBuf,vData->salt,16);
+  crypto_hash_sha512(tBuf+16,(uint8_t *)icp,strlen(icp));
+  crypto_hash_sha512(tHash,tBuf,80);
+  mbedtls_mpi_read_binary(&x,tHash,64);
+  mbedtls_mpi_exp_mod(&v,&g,&x,&N,&_rr);
+
+  uint8_t verify[384];
+  mbedtls_mpi_write_binary(&v,verify,384);
+  free(icp);
+  return(sodium_memcmp(verify,vData->verifyCode,384)==0);
+}
+
+//////////////////////////////////////
+
 void SRP6A::createPublicKey(const Verification *vData, uint8_t *publicKey){
 
   TempBuffer<uint8_t> tBuf(768);                  // temporary buffer for staging
