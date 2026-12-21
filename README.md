@@ -14,10 +14,10 @@ DomusKit is distributed under the MIT License. It is built upon [HomeSpan](https
 
 |Component | Requirement | See Note |
 |---|:---:|:---:|
-|Current DomusKit Production Release | **0.1.0** | - |
+|Current DomusKit Production Release | **0.2.0** | - |
 | Supported Chips | **ESP32, S2, S3, C3, C5, and C6** | [^8266] |
 | Minimum Required [Arduino-ESP32 Core](https://github.com/espressif/arduino-esp32) | **3.3.0** | [^fail] |
-| Latest Core fully tested with DomusKit | **3.3.10** | [^tested] |
+| Latest Core fully tested with DomusKit | **3.3.11** | [^tested] |
 | Minimum Flash Partition Size | **1.9MB** | - |
 | Recommended Partition Scheme | **Minimal SPIFFS (1.9MB APP with OTA)** | [^partition] |
 | HomeKit Hub | **HomePod or Apple TV** | [^homehub] |
@@ -77,16 +77,61 @@ DomusKit is distributed under the MIT License. It is built upon [HomeSpan](https
   * Launch the WiFi Access Point
 * A standalone, detailed End-User Guide
 
-## Latest Update - DomusKit 0.1.0
+## What's New in v0.2.0
 
-### New Features
+### Flash & RAM usage
 
-* **First DomusKit release** — a rebranded and hardened continuation of HomeSpan 2.1.9
-  * hardened security, PSRAM support, and dynamic Ethernet/Wi-Fi fallback
-  * external CSS URI support and JSON diagnostics (`format=json`) in the integrated Web Log
-  * multi-admin pairing window and 3-8 byte Pixel IC support
+Measured with `arduino-cli` (`arduino-cli 1.6.0`), Arduino-ESP32 core **3.3.11**, FQBN `esp32:esp32:esp32` (default 4MB Dual-OTA partition, maximum Flash **1,310,720 bytes**), building `src/src.ino`:
 
-See the upstream [HomeSpan Releases](https://github.com/HomeSpan/HomeSpan/releases) for the history of changes inherited from HomeSpan.
+| Build | Flash (bytes) | Flash % | RAM (bytes) | RAM % |
+|---|---:|---:|---:|---:|
+| v0.1.0 (all features) | 1,426,276 | 108% | 61,744 | 18% |
+| v0.2.0 Default (all features on) | 1,239,748 | 94% | 57,152 | 17% |
+| v0.2.0 Slim (all opt-out flags off) | 1,152,536 | 87% | 53,128 | 16% |
+
+* v0.1.0 exceeded the 4MB Dual-OTA application limit (1,310,720 bytes); v0.2.0 Default and Slim both fit.
+* v0.2.0 Default saves **186,528 bytes Flash** and **4,592 bytes RAM** vs v0.1.0.
+* v0.2.0 Slim saves a further **87,212 bytes Flash** and **4,024 bytes RAM** vs v0.2.0 Default (**273,740 bytes Flash** / **8,616 bytes RAM** vs v0.1.0).
+
+### Opt-out Feature Flags
+
+Defaults are all ON (`1`/`2`) for exact full-feature behavior — no strings or HTML are compressed or truncated in default mode. Set a flag to `0` at compile time to omit the feature:
+
+| Flag | Default | Effect when disabled |
+|---|---:|---|
+| `DK_ENABLE_WEBLOG` | `1` | Removes WebLog HTML/JSON generation, NTP time task, and log ring buffer allocation; WebLog public methods become compile-safe no-ops. |
+| `DK_ENABLE_OTA` | `1` | Removes `ArduinoOTA`/`SpanOTA` code and OTA password initialization; `enableOTA()` returns `-1`. |
+| `DK_ENABLE_ETHERNET` | `1` | Removes `ETH.h`, Ethernet event handling, and Ethernet status paths; build is Wi-Fi only. |
+| `DK_ENABLE_SPANPOINT` | `1` | Removes the ESP-NOW `SpanPoint` class and implementation. |
+| `DK_LOG_MAX_LEVEL` | `2` | Maximum compiled log level: `0` keeps only `LOG0`, `1` adds `LOG1`, `2` includes `LOG2` (lower levels compile out). |
+
+Because library `.cpp` units are compiled separately from the `.ino` sketch, these flags must be passed as **compiler build flags** so every translation unit sees the same setting (defining them only inside a sketch is not sufficient):
+
+* **arduino-cli:**
+  ```sh
+  arduino-cli compile --fqbn esp32:esp32:esp32 \
+    --build-property "compiler.cpp.extra_flags=-DDK_ENABLE_WEBLOG=0 -DDK_ENABLE_OTA=0 -DDK_ENABLE_ETHERNET=0 -DDK_ENABLE_SPANPOINT=0 -DDK_LOG_MAX_LEVEL=0" \
+    src/src.ino
+  ```
+* **PlatformIO (`platformio.ini`):**
+  ```ini
+  build_flags =
+    -DDK_ENABLE_WEBLOG=0
+    -DDK_ENABLE_OTA=0
+    -DDK_ENABLE_ETHERNET=0
+    -DDK_ENABLE_SPANPOINT=0
+    -DDK_LOG_MAX_LEVEL=0
+  ```
+* **Arduino IDE / `boards.local.txt`:** add board-specific defines (use the matching board prefix, e.g. `esp32s3.` for ESP32-S3), or set `compiler.cpp.extra_flags` in `platform.local.txt`:
+  ```properties
+  esp32.build.defines=-DDK_ENABLE_WEBLOG=0 -DDK_ENABLE_OTA=0 -DDK_ENABLE_ETHERNET=0 -DDK_ENABLE_SPANPOINT=0 -DDK_LOG_MAX_LEVEL=0
+  ```
+
+### Other changes
+
+* **HAP transport hardening & memory optimization** — lightweight `HapOut`/TLV8 writer replaces `std::ostream`, bounded HTTP header/Content-Length parsing, and wrap-safe Pair-Setup cooldown backoff.
+* **GitHub Actions CI** (`.github/workflows/build.yml`) — compiles the default and Slim builds across ESP32, ESP32-S3, ESP32-C3, and ESP32-C6, publishes Flash/RAM sizes, and enforces the 1,310,720-byte ESP32 Flash budget.
+* **New examples** — `examples/20-AdditionalPairing` (multi-admin pairing window), `examples/21-WebLogJSON` (custom CSS WebLog and `/status?format=json`), and `examples/22-FW1906_6BytePixel` (6-byte FW1906-style addressable pixels).
 
 # DomusKit Resources
 
