@@ -46,6 +46,8 @@ esp-web-install-button{display:block}
 .step p{margin:0;font-size:13px;color:#475569;line-height:1.55}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .chips{display:flex;flex-wrap:wrap;gap:7px}
+.subhead{font-size:13.5px;font-weight:900;color:#0f172a;margin:16px 0 0;line-height:1.4}
+.feature-list code{font-size:12px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:5px;padding:0 4px}
 .chip{display:inline-flex;align-items:center;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:700;background:#f1f5f9;color:#334155;border:1px solid #e2e8f0}
 .chip.blue{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe}
 .chip.cyan{background:#ecfeff;color:#0e7490;border-color:#a5f3fc}
@@ -97,11 +99,11 @@ svg.ico{width:16px;height:16px;flex:0 0 auto}
   </header>
 
   <section class="card hero">
-    <span class="pill"><span class="dot"></span> v0.3.0 · <span class="th">ติดตั้งผ่าน USB</span><span class="en">USB Web Flasher</span></span>
+    <span class="pill"><span class="dot"></span> v0.4.0 · <span class="th">ติดตั้งผ่าน USB</span><span class="en">USB Web Flasher</span></span>
     <h1><span class="th">ติดตั้ง DomusKit ลงบอร์ด ESP32<br>ได้ในคลิกเดียว</span><span class="en">Install DomusKit on your ESP32<br>in one click</span></h1>
     <p class="lead">
-      <span class="th">เฟิร์มแวร์สำเร็จรูปสำหรับทำอุปกรณ์ Apple Home (HomeKit) แบบไม่ต้องเขียนโค้ด รองรับ ESP32, ESP32-C3, ESP32-S3 และ ESP32-C6 พร้อมตั้งค่า Wi-Fi ผ่าน USB และหน้าเว็บบอร์ดไทย/อังกฤษ</span>
-      <span class="en">Ready-to-use no-code firmware for Apple Home (HomeKit) accessories. Supports ESP32, ESP32-C3, ESP32-S3 and ESP32-C6, with USB Wi-Fi setup and a bilingual Thai/English web dashboard.</span>
+      <span class="th">เฟิร์มแวร์สำเร็จรูปสำหรับทำอุปกรณ์ Apple Home (HomeKit) แบบไม่ต้องเขียนโค้ด รองรับอุปกรณ์ 11 ประเภทบน ESP32, ESP32-C3, ESP32-S3 และ ESP32-C6 พร้อมตั้งค่า Wi-Fi ผ่าน USB และหน้าเว็บบอร์ดไทย/อังกฤษ</span>
+      <span class="en">Ready-to-use no-code firmware for Apple Home (HomeKit) accessories with 11 device types on ESP32, ESP32-C3, ESP32-S3 and ESP32-C6, plus USB Wi-Fi setup and a bilingual Thai/English web dashboard.</span>
     </p>
 
     <div class="installer-box">
@@ -166,24 +168,38 @@ svg.ico{width:16px;height:16px;flex:0 0 auto}
         <span class="chip blue">ESP32-C6</span>
         <span class="chip">Sonoff Basic / Mini</span>
         <span class="chip">1–4 Channel Relay Boards</span>
+        <span class="chip">Smart Fan (PWM / Relay)</span>
+        <span class="chip">2-Relay Motorized Curtain</span>
+        <span class="chip">Garage Door / Gate</span>
+        <span class="chip">DHT22 / SHT3x Sensors</span>
       </div>
       <p class="hint">
         <span class="th">เลือกเทมเพลตบอร์ดในหน้าแดชบอร์ดแล้วปรับขา GPIO ได้เอง รองรับทั้งบอร์ดที่ใช้ LED Active-Low (เช่น ESP32-C3 SuperMini, Sonoff) และบอร์ดรีเลย์หลายช่อง</span>
-        <span class="en">Choose a board preset in the dashboard and fine-tune GPIO pins. Supports active-low LEDs (e.g. ESP32-C3 SuperMini, Sonoff) and multi-channel relay boards.</span>
+        <span class="en">Choose a board preset in the dashboard and fine-tune GPIO pins. Supports active-low LEDs (e.g. ESP32-C3 SuperMini, Sonoff), multi-channel relay boards, fans, curtains, garage doors and sensors.</span>
       </p>
     </section>
 
     <section class="card">
       <h2 class="section-title">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.8-4.5 4.2 1.2 6L12 16.7 6.6 19.6l1.2-6L3.3 9.4l6.1-.8L12 3z"/></svg>
-        <span class="th">ฟีเจอร์เด่น</span><span class="en">Key Features</span>
+        <span class="th">อุปกรณ์และฟีเจอร์ที่รองรับ</span><span class="en">Supported Devices &amp; Features</span>
       </h2>
+      <h3 class="subhead"><span class="th">อุปกรณ์ไม่ต้องเขียนโค้ด 11 ประเภท</span><span class="en">11 No-Code Device Types</span></h3>
       <ul class="feature-list">
-        <li><span class="th"><b>สวิตช์ / เต้ารับ / ไฟ / PWM Dimmer</b> 1–4 ช่อง ปรับความสว่างได้</span><span class="en"><b>Switch / Outlet / Light / PWM Dimmer</b>, 1–4 channels with brightness control</span></li>
-        <li><span class="th">ต่อ<b>ปุ่มกดและสวิตช์โยกติดผนัง</b>ได้โดยตรง</span><span class="en">Wired <b>physical push buttons &amp; rocker wall switches</b> supported directly</span></li>
-        <li><span class="th"><b>สติกเกอร์ QR Code สำหรับพิมพ์</b> พร้อม Setup Code และ Setup ID</span><span class="en"><b>Printable HomeKit QR label</b> with Setup Code and Setup ID</span></li>
-        <li><span class="th">อัปเดตเฟิร์มแวร์ผ่านหน้าเว็บ <b>HTTP OTA (<code>/ota</code>)</b> ตรวจ Magic Cookie และ <b>Auto-Rollback</b> อัตโนมัติ</span><span class="en">Browser <b>HTTP OTA (<code>/ota</code>)</b> with Magic Cookie verification and automatic <b>Auto-Rollback</b></span></li>
-        <li><span class="th"><b>Improv Wi-Fi Serial</b> ตั้งค่า Wi-Fi ผ่าน USB และ Captive Portal ไทย/อังกฤษ</span><span class="en"><b>Improv Wi-Fi Serial</b> USB provisioning plus bilingual Thai/English Captive Portal</span></li>
+        <li><span class="th"><b>สวิตช์ เต้ารับ ไฟ และ PWM Dimmer</b> 1–4 ช่อง ปรับความสว่างและต่อปุ่มกด/สวิตช์โยกติดผนังได้</span><span class="en"><b>Switches, Outlets, Lights &amp; PWM Dimmers</b>, 1–4 channels with brightness control and wired push buttons / rocker wall switches</span></li>
+        <li><span class="th"><b>แถบไฟ Pixel แบบ Addressable RGB / RGBW / FW1906 6-byte</b> ควบคุมสี ความสว่าง และอุณหภูมิสี</span><span class="en"><b>Addressable RGB / RGBW / FW1906 6-byte Pixel Strips</b> with color, brightness and color-temperature control</span></li>
+        <li><span class="th"><b>พัดลม Smart Fan</b> ควบคุมความเร็ว 0–100% (PWM หรือ Relay)</span><span class="en"><b>Smart Fans</b> with 0–100% speed control (PWM or Relay)</span></li>
+        <li><span class="th"><b>มู่ลี่ / ผ้าม่านมอเตอร์ 2-Relay</b> พร้อม Safety Interlock กันรีเลย์ชนกัน</span><span class="en"><b>2-Relay Motorized Curtains &amp; Roller Blinds</b> with safety interlock</span></li>
+        <li><span class="th"><b>ประตูโรงรถและประตูรั้ว</b> สั่งเปิด-ปิดด้วยพัลส์พร้อมอ่านสถานะรีดสวิตช์</span><span class="en"><b>Garage Doors &amp; Gates</b> with trigger pulse and reed door sensor</span></li>
+        <li><span class="th"><b>เซนเซอร์ประตู/หน้าต่าง และเซนเซอร์จับความเคลื่อนไหว/เรดาร์</b> รายงานสถานะเปิด-ปิดและการเคลื่อนไหว</span><span class="en"><b>Door/Window Contact Sensors &amp; Motion / Radar Presence Sensors</b> reporting open/closed and motion presence</span></li>
+        <li><span class="th"><b>เซนเซอร์อุณหภูมิและความชื้น</b> รองรับ <code>DHT22</code>, <code>DHT11</code>, <code>DS18B20</code>, <code>SHT3x</code>, <code>AHT20</code> แบบไม่บล็อกและไม่พึ่งไลบรารีภายนอก</span><span class="en"><b>Temperature &amp; Humidity Sensors</b>: <code>DHT22</code>, <code>DHT11</code>, <code>DS18B20</code>, <code>SHT3x</code>, <code>AHT20</code> — zero-dependency and non-blocking</span></li>
+      </ul>
+      <h3 class="subhead"><span class="th">ฟีเจอร์เด่นใน v0.4.0</span><span class="en">v0.4.0 Highlights</span></h3>
+      <ul class="feature-list">
+        <li><span class="th"><b>สำรอง กู้คืน และโคลนบอร์ดใน 1 คลิก</b> เปลี่ยนบอร์ดที่เสียโดยไม่ต้องจับคู่ใหม่หรือเสียระบบอัตโนมัติใน Apple Home</span><span class="en"><b>1-Click Board Backup, Restore &amp; Clone</b> — replace a broken board without re-pairing or losing Apple Home automations</span></li>
+        <li><span class="th"><b>อัปเดตเฟิร์มแวร์ออนไลน์ใน 1 คลิก</b> จากหน้าแดชบอร์ดของบอร์ด พร้อม Auto-Rollback, ป้องกัน Flash เสื่อมด้วย NVS หน่วงบันทึก 2 วินาที และ Smart Auto-Recover</span><span class="en"><b>1-Click Online Firmware Update</b> right from the board's local dashboard with Auto-Rollback, 2-second NVS Flash Wear Protection &amp; Smart Auto-Recover</span></li>
+        <li><span class="th"><b>อัปเดตผ่านหน้าเว็บ HTTP OTA (<code>/ota</code>)</b> ตรวจ Magic Cookie และ Auto-Rollback อัตโนมัติ</span><span class="en"><b>Browser HTTP OTA (<code>/ota</code>)</b> with Magic Cookie verification and automatic <b>Auto-Rollback</b></span></li>
+        <li><span class="th"><b>สติกเกอร์ QR Code สำหรับพิมพ์</b> พร้อม Setup Code และ Setup ID รวมถึง <b>Improv Wi-Fi Serial</b> และ Captive Portal ไทย/อังกฤษ</span><span class="en"><b>Printable HomeKit QR label</b> with Setup Code and Setup ID, plus <b>Improv Wi-Fi Serial</b> and bilingual Thai/English Captive Portal</span></li>
       </ul>
     </section>
   </div>

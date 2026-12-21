@@ -41,6 +41,7 @@
 #include "SpanRollback.h"
 #include "AppConfig.h"
 #include "AppDevices.h"
+#include "AppSensors.h"
 #include "ImprovSerial.h"
 #include "AppWebUI.h"
 
@@ -53,6 +54,7 @@ ImprovSerial improvSerial;
 
 static bool sketchValidated = false;
 static bool autoApLaunched = false;
+static uint32_t autoRecoverDisconnectSinceMs = 0;
 
 void setup() {
   Serial.begin(115200);
@@ -77,6 +79,7 @@ void setup() {
 
   // DomusKit core setup
   domusKit.setPortNum(1201);              // HAP TCP server on port 1201
+  domusKit.setNvsSaveDelay(2000);         // coalesce slider NVS writes (2 s debounce)
   domusKit.setSerialInputDisable(true);   // ImprovSerial owns Serial input
   domusKit.enableAutoSetupCode(true);     // unique per-device Setup Code + Setup ID
   domusKit.enableWatchdog(30);            // auto-reboot if firmware hangs
@@ -123,6 +126,34 @@ void loop() {
   webServer.handleClient();
   domusKit.poll();
   WebUI::pollPending();
+  pollAllChannels();
+
+  // Smart Auto-Recover: if the device has Wi-Fi credentials but stays offline
+  // longer than autoRecoverMin, flush pending NVS writes and reboot.
+  if (appCfg.autoRecoverMin > 0) {
+    HS_STATUS st = domusKit.getStatus().first;
+    bool wifiProvisioned = (st != HS_WIFI_NEEDED && st != HS_AP_STARTED &&
+                            st != HS_AP_CONNECTED && st < HS_ENTERING_CONFIG_MODE);
+    if (WiFi.status() == WL_CONNECTED) {
+      autoRecoverDisconnectSinceMs = 0;
+    } else if (wifiProvisioned) {
+      if (autoRecoverDisconnectSinceMs == 0) {
+        autoRecoverDisconnectSinceMs = millis();
+        if (autoRecoverDisconnectSinceMs == 0) autoRecoverDisconnectSinceMs = 1;
+      }
+      if ((uint32_t)(millis() - autoRecoverDisconnectSinceMs) >=
+          (uint32_t)appCfg.autoRecoverMin * 60000UL) {
+        LOG0("\n[AutoRecover] Wi-Fi offline timeout reached; flushing NVS and rebooting\n");
+        autoRecoverDisconnectSinceMs = 0;
+        domusKit.flushNvs();
+        domusKit.processSerialCommand("R");
+      }
+    } else {
+      autoRecoverDisconnectSinceMs = 0;
+    }
+  } else {
+    autoRecoverDisconnectSinceMs = 0;
+  }
 
   // Unprovisioned first boot: wait 8 s for Chrome Web Flasher / Improv Serial.
   // If no valid Improv packet arrives (e.g. USB wall charger), fall back to the

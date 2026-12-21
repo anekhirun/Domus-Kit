@@ -44,7 +44,7 @@
 #include <driver/gpio.h>
 
 #define DK_APP_MAX_CHANNELS 4
-#define DK_APP_JSON_MAX     2048
+#define DK_APP_JSON_MAX     3072
 
 static const char DK_APP_NVS_NAMESPACE[] = "dk_app";
 static const char DK_APP_NVS_KEY[] = "cfg";
@@ -78,6 +78,29 @@ inline size_t appUtf8Len(const char *s) {
     if ((*p & 0xC0) != 0x80) n++;  // count code points, not continuation bytes
   }
   return n;
+}
+
+inline const char *appChipSlug() {
+#if defined(CONFIG_IDF_TARGET_ESP32)
+  return "esp32";
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
+  return "esp32c3";
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+  return "esp32s3";
+#elif defined(CONFIG_IDF_TARGET_ESP32C6)
+  return "esp32c6";
+#else
+  return "esp32";
+#endif
+}
+
+// Chip-aware GPIO capabilities (ESP32 GPIO 34..39 are input-only).
+inline bool appIsValidInputPin(int pin) {
+  return pin >= 0 && GPIO_IS_VALID_GPIO(pin);
+}
+
+inline bool appIsValidOutputPin(int pin) {
+  return pin >= 0 && GPIO_IS_VALID_GPIO(pin) && GPIO_IS_VALID_OUTPUT_GPIO(pin);
 }
 
 inline const char *appChipName() {
@@ -335,12 +358,18 @@ struct AppJsonCursor {
 struct ChannelConfig {
   bool enabled;
   char name[DK_APP_CHANNEL_NAME_BYTES];
-  uint8_t type;            // 0=switch, 1=outlet, 2=light, 3=dimmer
-  int8_t relayPin;
+  uint8_t type;            // 0=switch,1=outlet,2=light,3=dimmer,4=pixel,5=fan,6=curtain,7=garage,8=contact,9=motion,10=temp/humidity
+  int8_t relayPin;         // relay/output pin (or sensor input pin for types 8/9 and 1-wire types 10 sub 0..2)
   bool activeLow;
   uint8_t powerOnState;    // 0=always off, 1=always on, 2=restore NVS
-  int8_t buttonPin;
+  int8_t buttonPin;        // optional wall button (types 0..7 only)
   uint8_t buttonMode;      // 0=momentary SpanButton, 1=rocker SpanToggle
+  uint8_t subType;         // type 5: 0=PWM fan,1=on/off fan; type 10: 0=DHT22,1=DHT11,2=DS18B20,3=SHT3x,4=AHT20
+  int8_t auxPin;           // type 6: Close relay; type 7: optional Closed reed switch input
+  uint16_t travelSec;      // type 6/7 travel duration in seconds (3..300)
+  uint16_t pulseMs;        // type 7 pulse trigger duration in ms (100..2000)
+  uint16_t pixelCount;     // type 4 pixel count (1..300)
+  char pixelType[9];       // type 4 pixel order: GRB, RGB, GRBW, RGBW, GRBCW, GRBCWX
 
   void reset() {
     enabled = false;
@@ -351,6 +380,12 @@ struct ChannelConfig {
     powerOnState = 2;
     buttonPin = -1;
     buttonMode = 0;
+    subType = 0;
+    auxPin = -1;
+    travelSec = 15;
+    pulseMs = 500;
+    pixelCount = 30;
+    strcpy(pixelType, "GRB");
   }
 };
 
@@ -361,6 +396,9 @@ struct AppConfig {
   int8_t statusLedPin;
   bool statusLedActiveLow;
   int8_t controlBtnPin;
+  int8_t i2cSdaPin;
+  int8_t i2cSclPin;
+  uint16_t autoRecoverMin;
   char adminPassword[33];
   uint8_t numChannels;
   ChannelConfig channels[DK_APP_MAX_CHANNELS];
@@ -378,6 +416,9 @@ struct AppConfig {
     statusLedActiveLow = false;
     statusLedPin = -1;
     controlBtnPin = -1;
+    i2cSdaPin = -1;
+    i2cSclPin = -1;
+    autoRecoverMin = 30;
     numChannels = 1;
 
     for (int i = 0; i < DK_APP_MAX_CHANNELS; i++) {
@@ -519,6 +560,12 @@ struct AppConfig {
     w.boolean(statusLedActiveLow);
     w.raw(",\"controlBtnPin\":");
     w.num(controlBtnPin);
+    w.raw(",\"sda\":");
+    w.num(i2cSdaPin);
+    w.raw(",\"scl\":");
+    w.num(i2cSclPin);
+    w.raw(",\"recoverMin\":");
+    w.num(autoRecoverMin);
     if (includePassword) {
       w.raw(",\"adminPassword\":");
       w.escaped(adminPassword);
@@ -549,6 +596,18 @@ struct AppConfig {
       w.num(c.buttonPin);
       w.raw(",\"buttonMode\":");
       w.num(c.buttonMode);
+      w.raw(",\"sub\":");
+      w.num(c.subType);
+      w.raw(",\"aux\":");
+      w.num(c.auxPin);
+      w.raw(",\"trv\":");
+      w.num(c.travelSec);
+      w.raw(",\"pls\":");
+      w.num(c.pulseMs);
+      w.raw(",\"pxn\":");
+      w.num(c.pixelCount);
+      w.raw(",\"pxt\":");
+      w.escaped(c.pixelType);
       w.put('}');
     }
     w.raw("]}");
@@ -703,11 +762,18 @@ struct AppConfig {
         if (!c.parseString(adminPassword, sizeof(adminPassword), &overflow)) return appSetErr(err, errCap, K_INVALID);
         if (overflow) return appSetErr(err, errCap, K_TOOLONG);
         if (adminPwdUpdated) *adminPwdUpdated = true;
-      } else if (!strcmp(key, "statusLedPin") || !strcmp(key, "controlBtnPin")) {
+      } else if (!strcmp(key, "statusLedPin") || !strcmp(key, "controlBtnPin") ||
+                 !strcmp(key, "sda") || !strcmp(key, "scl")) {
         if (!c.parseLong(numVal)) return appSetErr(err, errCap, K_INVALID);
         if (numVal < -1 || numVal > 127) return appSetErr(err, errCap, K_RANGE);
         if (!strcmp(key, "statusLedPin")) statusLedPin = (int8_t)numVal;
-        else controlBtnPin = (int8_t)numVal;
+        else if (!strcmp(key, "controlBtnPin")) controlBtnPin = (int8_t)numVal;
+        else if (!strcmp(key, "sda")) i2cSdaPin = (int8_t)numVal;
+        else i2cSclPin = (int8_t)numVal;
+      } else if (!strcmp(key, "recoverMin")) {
+        if (!c.parseLong(numVal)) return appSetErr(err, errCap, K_INVALID);
+        if (numVal < 0 || numVal > 1440) return appSetErr(err, errCap, K_RANGE);
+        autoRecoverMin = (uint16_t)numVal;
       } else if (!strcmp(key, "statusLedActiveLow")) {
         if (!c.parseBool(boolVal)) return appSetErr(err, errCap, K_INVALID);
         statusLedActiveLow = boolVal;
@@ -756,10 +822,17 @@ struct AppConfig {
                     else if (!strcasecmp(t, "outlet")) ch.type = 1;
                     else if (!strcasecmp(t, "light") || !strcasecmp(t, "lightbulb")) ch.type = 2;
                     else if (!strcasecmp(t, "dimmer") || !strcasecmp(t, "pwm")) ch.type = 3;
+                    else if (!strcasecmp(t, "pixel") || !strcasecmp(t, "ledstrip")) ch.type = 4;
+                    else if (!strcasecmp(t, "fan")) ch.type = 5;
+                    else if (!strcasecmp(t, "curtain") || !strcasecmp(t, "cover")) ch.type = 6;
+                    else if (!strcasecmp(t, "garage") || !strcasecmp(t, "gate")) ch.type = 7;
+                    else if (!strcasecmp(t, "contact")) ch.type = 8;
+                    else if (!strcasecmp(t, "motion") || !strcasecmp(t, "presence")) ch.type = 9;
+                    else if (!strcasecmp(t, "temp") || !strcasecmp(t, "climate")) ch.type = 10;
                     else return appSetErr(err, errCap, K_RANGE);
                   } else {
                     if (!c.parseLong(numVal)) return appSetErr(err, errCap, K_INVALID);
-                    if (numVal < 0 || numVal > 3) return appSetErr(err, errCap, K_RANGE);
+                    if (numVal < 0 || numVal > 10) return appSetErr(err, errCap, K_RANGE);
                     ch.type = (uint8_t)numVal;
                   }
                 } else if (!strcmp(ck, "activeLow")) {
@@ -778,6 +851,30 @@ struct AppConfig {
                   if (numVal < -1 || numVal > 127) return appSetErr(err, errCap, K_RANGE);
                   if (!strcmp(ck, "relayPin")) ch.relayPin = (int8_t)numVal;
                   else ch.buttonPin = (int8_t)numVal;
+                } else if (!strcmp(ck, "sub")) {
+                  if (!c.parseLong(numVal)) return appSetErr(err, errCap, K_INVALID);
+                  if (numVal < 0 || numVal > 255) return appSetErr(err, errCap, K_RANGE);
+                  ch.subType = (uint8_t)numVal;
+                } else if (!strcmp(ck, "aux")) {
+                  if (!c.parseLong(numVal)) return appSetErr(err, errCap, K_INVALID);
+                  if (numVal < -1 || numVal > 127) return appSetErr(err, errCap, K_RANGE);
+                  ch.auxPin = (int8_t)numVal;
+                } else if (!strcmp(ck, "trv")) {
+                  if (!c.parseLong(numVal)) return appSetErr(err, errCap, K_INVALID);
+                  if (numVal < 0 || numVal > 65535) return appSetErr(err, errCap, K_RANGE);
+                  ch.travelSec = (uint16_t)numVal;
+                } else if (!strcmp(ck, "pls")) {
+                  if (!c.parseLong(numVal)) return appSetErr(err, errCap, K_INVALID);
+                  if (numVal < 0 || numVal > 65535) return appSetErr(err, errCap, K_RANGE);
+                  ch.pulseMs = (uint16_t)numVal;
+                } else if (!strcmp(ck, "pxn")) {
+                  if (!c.parseLong(numVal)) return appSetErr(err, errCap, K_INVALID);
+                  if (numVal < 0 || numVal > 65535) return appSetErr(err, errCap, K_RANGE);
+                  ch.pixelCount = (uint16_t)numVal;
+                } else if (!strcmp(ck, "pxt")) {
+                  overflow = false;
+                  if (!c.parseString(ch.pixelType, sizeof(ch.pixelType), &overflow)) return appSetErr(err, errCap, K_INVALID);
+                  if (overflow) return appSetErr(err, errCap, K_TOOLONG);
                 } else {
                   if (!c.skipValue()) return appSetErr(err, errCap, K_INVALID);
                 }
@@ -835,7 +932,7 @@ struct AppConfig {
     };
 
     if (pin < 0) return setReason("GPIO number is negative");
-    if (!GPIO_IS_VALID_GPIO(pin)) return setReason("GPIO does not exist on this chip");
+    if (!appIsValidInputPin(pin)) return setReason("GPIO does not exist on this chip");
 
 #if defined(CONFIG_IDF_TARGET_ESP32)
     if (pin >= 6 && pin <= 11) return setReason("SPI flash pin");
@@ -849,7 +946,7 @@ struct AppConfig {
     if (pin >= 24 && pin <= 27) return setReason("SPI flash pin");
 #endif
 
-    if (output && !GPIO_IS_VALID_OUTPUT_GPIO(pin)) {
+    if (output && !appIsValidOutputPin(pin)) {
       return setReason("input-only pin cannot be used as output");
     }
     return true;
@@ -875,12 +972,96 @@ struct AppConfig {
     if (numChannels < 1 || numChannels > DK_APP_MAX_CHANNELS) {
       return appSetErr(err, errCap, "จำนวนช่องต้องอยู่ระหว่าง 1-4 / Number of channels must be between 1 and 4");
     }
+    if (autoRecoverMin > 1440) {
+      return appSetErr(err, errCap, "เวลากู้คืนอัตโนมัติต้องอยู่ระหว่าง 0-1440 นาที / Auto-recover minutes must be 0-1440");
+    }
 
+    auto validPixelType = [](const char *p) -> bool {
+      static const char *const allowed[] = {"GRB", "RGB", "GRBW", "RGBW", "GRBCW", "GRBCWX"};
+      if (!p) return false;
+      size_t n = 0;
+      while (n < 9 && p[n] != '\0') n++;
+      if (n >= 9) return false;
+      for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++) {
+        if (strlen(allowed[i]) == n && !strncmp(p, allowed[i], n)) return true;
+      }
+      return false;
+    };
+
+    bool needI2c = false;
+    bool seenSht3x = false;
+    bool seenAht20 = false;
+    int enabledCount = 0;
+
+    // PASS 1: validate channel values, subtypes and I2C sensor exclusivity.
+    for (int i = 0; i < numChannels; i++) {
+      const ChannelConfig &c = channels[i];
+      if (!c.enabled) continue;
+      enabledCount++;
+
+      size_t chNameLen = appUtf8Len(c.name);
+      if (chNameLen < 1 || chNameLen > DK_APP_CHANNEL_NAME_CHARS) {
+        return appSetErr(err, errCap, "ชื่อช่องที่ %d ต้องมี 1-24 ตัวอักษร / Channel %d name must be 1-24 characters", i + 1, i + 1);
+      }
+      if (c.type > 10) {
+        return appSetErr(err, errCap, "ประเภทช่องที่ %d ไม่ถูกต้อง / Channel %d type is invalid", i + 1, i + 1);
+      }
+      if (c.powerOnState > 2) {
+        return appSetErr(err, errCap, "สถานะเริ่มต้นช่องที่ %d ไม่ถูกต้อง / Channel %d power-on state is invalid", i + 1, i + 1);
+      }
+      if (c.buttonMode > 1) {
+        return appSetErr(err, errCap, "โหมดปุ่มช่องที่ %d ไม่ถูกต้อง / Channel %d button mode is invalid", i + 1, i + 1);
+      }
+      bool subTypeOk;
+      if (c.type == 10) {
+        subTypeOk = (c.subType <= 4);
+      } else if (c.type == 5) {
+        subTypeOk = (c.subType <= 1);
+      } else {
+        subTypeOk = (c.subType == 0);
+      }
+      if (!subTypeOk) {
+        return appSetErr(err, errCap, "ประเภทย่อยช่องที่ %d ไม่ถูกต้อง / Channel %d subtype is invalid", i + 1, i + 1);
+      }
+      if (c.pixelCount < 1 || c.pixelCount > 300) {
+        return appSetErr(err, errCap, "จำนวนพิกเซลช่องที่ %d ต้องอยู่ระหว่าง 1-300 / Channel %d pixel count must be 1-300", i + 1, i + 1);
+      }
+      if (!validPixelType(c.pixelType)) {
+        return appSetErr(err, errCap, "ชนิดพิกเซลช่องที่ %d ไม่ถูกต้อง / Channel %d pixel type is invalid", i + 1, i + 1);
+      }
+      if (c.travelSec < 3 || c.travelSec > 300) {
+        return appSetErr(err, errCap, "เวลาการเคลื่อนที่ช่องที่ %d ต้องอยู่ระหว่าง 3-300 วินาที / Channel %d travel seconds must be 3-300", i + 1, i + 1);
+      }
+      if (c.pulseMs < 100 || c.pulseMs > 2000) {
+        return appSetErr(err, errCap, "เวลาพัลส์ช่องที่ %d ต้องอยู่ระหว่าง 100-2000 มิลลิวินาที / Channel %d pulse ms must be 100-2000", i + 1, i + 1);
+      }
+
+      if (c.type == 10 && (c.subType == 3 || c.subType == 4)) {
+        needI2c = true;
+        if (c.subType == 3) {
+          if (seenSht3x) {
+            return appSetErr(err, errCap, "มีเซนเซอร์ SHT3x ซ้ำกันที่ที่อยู่ I2C 0x44 / Duplicate SHT3x sensor at I2C address 0x44");
+          }
+          seenSht3x = true;
+        } else {
+          if (seenAht20) {
+            return appSetErr(err, errCap, "มีเซนเซอร์ AHT20 ซ้ำกันที่ที่อยู่ I2C 0x38 / Duplicate AHT20 sensor at I2C address 0x38");
+          }
+          seenAht20 = true;
+        }
+      }
+    }
+
+    if (enabledCount < 1) {
+      return appSetErr(err, errCap, "ต้องเปิดใช้งานอย่างน้อย 1 ช่อง / At least one channel must be enabled");
+    }
+
+    // PASS 2: validate GPIO capabilities and ensure no pin is claimed twice.
     struct UsedPin {
       int pin;
-      char role[56];
+      char role[64];
     };
-    UsedPin used[12];
+    UsedPin used[20];
     int usedCount = 0;
 
     auto claimPin = [&](int pin, const char *role) -> bool {
@@ -891,7 +1072,7 @@ struct AppConfig {
                       pin, used[i].role, role, pin, used[i].role, role);
         }
       }
-      if (usedCount < 12) {
+      if (usedCount < 20) {
         used[usedCount].pin = pin;
         snprintf(used[usedCount].role, sizeof(used[usedCount].role), "%s", role);
         usedCount++;
@@ -922,52 +1103,99 @@ struct AppConfig {
       if (!claimPin(controlBtnPin, "ปุ่มควบคุม / Control Button")) return false;
     }
 
-    int enabledCount = 0;
+    if (i2cSdaPin < -1 || i2cSclPin < -1) {
+      return appSetErr(err, errCap, "ขา I2C ต้องเป็น -1 หรือ GPIO ที่ถูกต้อง / I2C pins must be -1 or valid GPIOs");
+    }
+    if (needI2c && (i2cSdaPin < 0 || i2cSclPin < 0)) {
+      return appSetErr(err, errCap, "เซนเซอร์ SHT3x/AHT20 ต้องกำหนดขา I2C SDA และ SCL / SHT3x/AHT20 sensors require both I2C SDA and SCL pins");
+    }
+    if (i2cSdaPin >= 0) {
+      if (!pinAllowed(i2cSdaPin, true, reason, sizeof(reason))) {
+        return appSetErr(err, errCap, "ขา I2C SDA (GPIO %d) ใช้ไม่ได้: %s / I2C SDA GPIO %d is not allowed: %s",
+                    i2cSdaPin, reason, i2cSdaPin, reason);
+      }
+      if (!claimPin(i2cSdaPin, "I2C SDA")) return false;
+    }
+    if (i2cSclPin >= 0) {
+      if (!pinAllowed(i2cSclPin, true, reason, sizeof(reason))) {
+        return appSetErr(err, errCap, "ขา I2C SCL (GPIO %d) ใช้ไม่ได้: %s / I2C SCL GPIO %d is not allowed: %s",
+                    i2cSclPin, reason, i2cSclPin, reason);
+      }
+      if (!claimPin(i2cSclPin, "I2C SCL")) return false;
+    }
+
     for (int i = 0; i < numChannels; i++) {
       const ChannelConfig &c = channels[i];
       if (!c.enabled) continue;
-      enabledCount++;
+      char role[64];
 
-      size_t chNameLen = appUtf8Len(c.name);
-      if (chNameLen < 1 || chNameLen > DK_APP_CHANNEL_NAME_CHARS) {
-        return appSetErr(err, errCap, "ชื่อช่องที่ %d ต้องมี 1-24 ตัวอักษร / Channel %d name must be 1-24 characters", i + 1, i + 1);
-      }
-      if (c.type > 3) {
-        return appSetErr(err, errCap, "ประเภทช่องที่ %d ไม่ถูกต้อง / Channel %d type is invalid", i + 1, i + 1);
-      }
-      if (c.powerOnState > 2) {
-        return appSetErr(err, errCap, "สถานะเริ่มต้นช่องที่ %d ไม่ถูกต้อง / Channel %d power-on state is invalid", i + 1, i + 1);
-      }
-      if (c.buttonMode > 1) {
-        return appSetErr(err, errCap, "โหมดปุ่มช่องที่ %d ไม่ถูกต้อง / Channel %d button mode is invalid", i + 1, i + 1);
-      }
-      if (c.relayPin < 0) {
-        return appSetErr(err, errCap, "ช่องที่ %d ต้องกำหนดขา Relay/Output / Channel %d requires a relay/output GPIO", i + 1, i + 1);
-      }
-      if (!pinAllowed(c.relayPin, true, reason, sizeof(reason))) {
-        return appSetErr(err, errCap, "ขา Output ของช่องที่ %d (GPIO %d) ใช้ไม่ได้: %s / Channel %d output GPIO %d is not allowed: %s",
-                    i + 1, c.relayPin, reason, i + 1, c.relayPin, reason);
-      }
-      char role[56];
-      snprintf(role, sizeof(role), "รีเลย์ช่อง %d / Relay ch %d", i + 1, i + 1);
-      if (!claimPin(c.relayPin, role)) return false;
+      bool isI2cSensor = (c.type == 10 && (c.subType == 3 || c.subType == 4));
+      bool isInputSensor = (c.type == 8 || c.type == 9);
 
-      if (c.buttonPin < -1) {
-        return appSetErr(err, errCap, "ขาปุ่มผนังของช่องที่ %d ต้องเป็น -1 หรือ GPIO ที่ถูกต้อง / Channel %d button pin must be -1 or a valid GPIO", i + 1, i + 1);
-      }
-      if (c.buttonPin >= 0) {
-        if (!pinAllowed(c.buttonPin, false, reason, sizeof(reason))) {
-          return appSetErr(err, errCap, "ขาปุ่มผนังของช่องที่ %d (GPIO %d) ใช้ไม่ได้: %s / Channel %d button GPIO %d is not allowed: %s",
-                      i + 1, c.buttonPin, reason, i + 1, c.buttonPin, reason);
+      if (!isI2cSensor) {
+        if (isInputSensor) {
+          if (c.relayPin < 0) {
+            return appSetErr(err, errCap, "ช่องเซนเซอร์ที่ %d ต้องกำหนดขาอินพุต / Channel %d sensor requires an input GPIO", i + 1, i + 1);
+          }
+          if (!pinAllowed(c.relayPin, false, reason, sizeof(reason))) {
+            return appSetErr(err, errCap, "ขาอินพุตของช่องที่ %d (GPIO %d) ใช้ไม่ได้: %s / Channel %d sensor input GPIO %d is not allowed: %s",
+                        i + 1, c.relayPin, reason, i + 1, c.relayPin, reason);
+          }
+          snprintf(role, sizeof(role), "อินพุตเซนเซอร์ช่อง %d / Sensor input ch %d", i + 1, i + 1);
+          if (!claimPin(c.relayPin, role)) return false;
+        } else {
+          if (c.relayPin < 0) {
+            return appSetErr(err, errCap, "ช่องที่ %d ต้องกำหนดขา Relay/Output / Channel %d requires a relay/output GPIO", i + 1, i + 1);
+          }
+          if (!pinAllowed(c.relayPin, true, reason, sizeof(reason))) {
+            return appSetErr(err, errCap, "ขา Output ของช่องที่ %d (GPIO %d) ใช้ไม่ได้: %s / Channel %d output GPIO %d is not allowed: %s",
+                        i + 1, c.relayPin, reason, i + 1, c.relayPin, reason);
+          }
+          snprintf(role, sizeof(role), "รีเลย์ช่อง %d / Relay ch %d", i + 1, i + 1);
+          if (!claimPin(c.relayPin, role)) return false;
         }
-        snprintf(role, sizeof(role), "ปุ่มผนังช่อง %d / Button ch %d", i + 1, i + 1);
-        if (!claimPin(c.buttonPin, role)) return false;
+      }
+
+      if (c.type == 6) {
+        if (c.auxPin < 0) {
+          return appSetErr(err, errCap, "ช่องม่าน/ประตูที่ %d ต้องกำหนดขา Relay ปิด (auxPin) / Channel %d curtain requires a close relay (auxPin)", i + 1, i + 1);
+        }
+        if (!pinAllowed(c.auxPin, true, reason, sizeof(reason))) {
+          return appSetErr(err, errCap, "ขา Relay ปิดของช่องที่ %d (GPIO %d) ใช้ไม่ได้: %s / Channel %d curtain close GPIO %d is not allowed: %s",
+                      i + 1, c.auxPin, reason, i + 1, c.auxPin, reason);
+        }
+        snprintf(role, sizeof(role), "รีเลย์ปิดช่อง %d / Curtain close ch %d", i + 1, i + 1);
+        if (!claimPin(c.auxPin, role)) return false;
+      } else if (c.type == 7) {
+        if (c.auxPin < -1) {
+          return appSetErr(err, errCap, "ขา Reed สวิตช์ของช่องที่ %d ต้องเป็น -1 หรือ GPIO ที่ถูกต้อง / Channel %d reed switch pin must be -1 or a valid GPIO", i + 1, i + 1);
+        }
+        if (c.auxPin >= 0) {
+          if (!pinAllowed(c.auxPin, false, reason, sizeof(reason))) {
+            return appSetErr(err, errCap, "ขา Reed สวิตช์ของช่องที่ %d (GPIO %d) ใช้ไม่ได้: %s / Channel %d reed switch GPIO %d is not allowed: %s",
+                        i + 1, c.auxPin, reason, i + 1, c.auxPin, reason);
+          }
+          snprintf(role, sizeof(role), "รีดสวิตช์ช่อง %d / Garage reed ch %d", i + 1, i + 1);
+          if (!claimPin(c.auxPin, role)) return false;
+        }
+      }
+
+      // Pure sensor channels (8..10) ignore/force buttonPin = -1.
+      if (c.type <= 7) {
+        if (c.buttonPin < -1) {
+          return appSetErr(err, errCap, "ขาปุ่มผนังของช่องที่ %d ต้องเป็น -1 หรือ GPIO ที่ถูกต้อง / Channel %d button pin must be -1 or a valid GPIO", i + 1, i + 1);
+        }
+        if (c.buttonPin >= 0) {
+          if (!pinAllowed(c.buttonPin, false, reason, sizeof(reason))) {
+            return appSetErr(err, errCap, "ขาปุ่มผนังของช่องที่ %d (GPIO %d) ใช้ไม่ได้: %s / Channel %d button GPIO %d is not allowed: %s",
+                        i + 1, c.buttonPin, reason, i + 1, c.buttonPin, reason);
+          }
+          snprintf(role, sizeof(role), "ปุ่มผนังช่อง %d / Button ch %d", i + 1, i + 1);
+          if (!claimPin(c.buttonPin, role)) return false;
+        }
       }
     }
 
-    if (enabledCount < 1) {
-      return appSetErr(err, errCap, "ต้องเปิดใช้งานอย่างน้อย 1 ช่อง / At least one channel must be enabled");
-    }
     return true;
   }
 };

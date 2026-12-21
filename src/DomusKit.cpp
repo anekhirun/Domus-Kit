@@ -330,6 +330,9 @@ void Span::pollTask() {
   HAPClient::checkNotifications();  
   HAPClient::checkTimedWrites();
 
+  if(nvsCharPending && (uint32_t)(millis()-nvsLastDirtyMs)>=nvsSaveDelayMs)
+    flushNvs();
+
 #if DK_ENABLE_OTA
   if(spanOTA.enabled)
     ArduinoOTA.handle();
@@ -1112,6 +1115,7 @@ void Span::processSerialCommand(const char *c){
 
     case 'V': {
       
+      clearNvsDirty();
       nvs_erase_all(charNVS);
       nvs_commit(charNVS);      
       LOG0("\n*** Values for all saved Characteristics erased!\n\n");
@@ -1141,6 +1145,7 @@ void Span::processSerialCommand(const char *c){
 
     case 'F': {
       
+      clearNvsDirty();
       nvs_erase_all(hapNVS);
       if(autoSetupCode){
         nvs_erase_key(srpNVS,"VERIFYDATA");                           // next boot generates a fresh synced code
@@ -1163,6 +1168,7 @@ void Span::processSerialCommand(const char *c){
 
     case 'E': {
       
+      clearNvsDirty();
       nvs_flash_erase();
       LOG0("\n*** ALL DATA ERASED!  Restarting...\n\n");
       reboot();
@@ -1647,6 +1653,7 @@ void Span::resetStatus(){
 ///////////////////////////////
 
 void Span::reboot(){
+  flushNvs();
   setStatus(HS_REBOOTING);
   delay(1000);
   ESP.restart();  
@@ -1772,6 +1779,7 @@ String Span::exportPairingData(){
   std::unique_lock<std::shared_mutex> pollLock(pollMutex, std::defer_lock);
   if(!currentTaskHoldsPollLock())
     pollLock.lock();
+  DomusKitPollGuard dkPollGuard(*this, pollLock.owns_lock());
   String out;
   char *buf=NULL;
   out.reserve((unsigned int)(256+200*HAPClient::controllerList.size()));
@@ -1800,6 +1808,7 @@ boolean Span::importPairingData(const char *data, boolean rebootAfter){
   std::unique_lock<std::shared_mutex> pollLock(pollMutex, std::defer_lock);
   if(!currentTaskHoldsPollLock())
     pollLock.lock();
+  DomusKitPollGuard dkPollGuard(*this, pollLock.owns_lock());
 
   Accessory newAccessory={};
   boolean haveAccessory=false;
@@ -1898,6 +1907,132 @@ boolean Span::importPairingData(const char *data, boolean rebootAfter){
 
   if(rebootAfter)
     reboot();
+  return(true);
+}
+
+///////////////////////////////
+
+void Span::queueOrWriteNvs(SpanCharacteristic *chr){
+  if(chr==NULL || chr->nvsKey==NULL)
+    return;
+  if(nvsSaveDelayMs==0){
+    if(chr->format<FORMAT::STRING)
+      nvs_set_u64(charNVS,chr->nvsKey,chr->value.UINT64);
+    else
+      nvs_set_str(charNVS,chr->nvsKey,chr->value.STRING?chr->value.STRING:"");
+    nvs_commit(charNVS);
+  } else {
+    chr->nvsDirty=true;
+    nvsCharPending=true;
+    nvsLastDirtyMs=millis();
+  }
+}
+
+///////////////////////////////
+
+void Span::flushNvs(){
+  std::unique_lock<std::shared_mutex> pollLock(pollMutex, std::defer_lock);
+  if(!currentTaskHoldsPollLock())
+    pollLock.lock();
+  DomusKitPollGuard dkPollGuard(*this, pollLock.owns_lock());
+
+  boolean wroteAny=false;
+  for(auto const &acc : Accessories){
+    for(auto const &svc : acc->Services){
+      for(auto const &chr : svc->Characteristics){
+        if(chr->nvsDirty){
+          if(chr->nvsKey){
+            if(chr->format<FORMAT::STRING)
+              nvs_set_u64(charNVS,chr->nvsKey,chr->value.UINT64);
+            else
+              nvs_set_str(charNVS,chr->nvsKey,chr->value.STRING?chr->value.STRING:"");
+            wroteAny=true;
+          }
+          chr->nvsDirty=false;
+        }
+      }
+    }
+  }
+  if(wroteAny)
+    nvs_commit(charNVS);
+  nvsCharPending=false;
+}
+
+///////////////////////////////
+
+void Span::clearNvsDirty(){
+  nvsCharPending=false;
+  nvsLastDirtyMs=0;
+  for(auto const &acc : Accessories){
+    for(auto const &svc : acc->Services){
+      for(auto const &chr : svc->Characteristics){
+        chr->nvsDirty=false;
+      }
+    }
+  }
+}
+
+///////////////////////////////
+
+boolean Span::syncPairingSetup(const char *setupCode8, const char *setupId4){
+  boolean hasCode=(setupCode8!=NULL && setupCode8[0]!='\0');
+  boolean hasId=(setupId4!=NULL && setupId4[0]!='\0');
+  if(!hasCode && !hasId)
+    return(false);
+
+  char code[9]={0};
+  if(hasCode){
+    if(strlen(setupCode8)!=8)
+      return(false);
+    for(int i=0;i<8;i++){
+      if(setupCode8[i]<'0' || setupCode8[i]>'9')
+        return(false);
+      code[i]=setupCode8[i];
+    }
+    code[8]='\0';
+    if(!network.allowedCode(code))
+      return(false);
+  }
+
+  char id[5]={0};
+  if(hasId){
+    if(strlen(setupId4)!=4)
+      return(false);
+    for(int i=0;i<4;i++){
+      char ch=setupId4[i];
+      if(!((ch>='0' && ch<='9') || (ch>='A' && ch<='Z')))
+        return(false);
+      id[i]=ch;
+    }
+    id[4]='\0';
+  }
+
+  std::unique_lock<std::shared_mutex> pollLock(pollMutex, std::defer_lock);
+  if(!currentTaskHoldsPollLock())
+    pollLock.lock();
+  DomusKitPollGuard dkPollGuard(*this, pollLock.owns_lock());
+
+  if(hasId){
+    memcpy(qrID,id,5);
+    nvs_set_str(hapNVS,"SETUPID",qrID);
+    nvs_commit(hapNVS);
+    if(mdnsStarted){
+      char accessoryId[18];
+      memcpy(accessoryId,HAPClient::accessory.ID,17);
+      accessoryId[17]='\0';
+      uint8_t hashInput[22];
+      uint8_t hashOutput[64];
+      char setupHash[9];
+      size_t hashLen=0;
+      memcpy(hashInput,qrID,4);
+      memcpy(hashInput+4,accessoryId,17);
+      crypto_hash_sha512(hashOutput,hashInput,21);
+      mbedtls_base64_encode((uint8_t *)setupHash,9,&hashLen,hashOutput,4);
+      mdns_service_txt_item_set("_hap","_tcp","sh",setupHash);
+    }
+  }
+  if(hasCode)
+    setPairingCode(code,true);
   return(true);
 }
 
@@ -2163,11 +2298,7 @@ boolean Span::updateCharacteristics(char *buf, SpanBufVec &pVec){
           if(status==StatusCode::OK){                                                                       // if status is okay
             (*jt).characteristic->uvSet((*jt).characteristic->value,(*jt).characteristic->newValue);        // update characteristic value with new value
             if((*jt).characteristic->nvsKey){                                                               // if storage key found
-              if((*jt).characteristic->format<FORMAT::STRING)
-                nvs_set_u64(charNVS,(*jt).characteristic->nvsKey,(*jt).characteristic->value.UINT64);       // store data as uint64_t regardless of actual type (it will be read correctly when access through uvGet())         
-              else
-                nvs_set_str(charNVS,(*jt).characteristic->nvsKey,(*jt).characteristic->value.STRING);       // store data
-              nvs_commit(charNVS);
+              queueOrWriteNvs((*jt).characteristic);                                                         // write now (delay 0) or debounce until flushNvs()
             }
             LOG1(" (okay)\n");
           } else {                                                                                          // if status not okay
@@ -2584,6 +2715,7 @@ SpanCharacteristic::SpanCharacteristic(HapChar *hapChar, boolean isCustom){
 
 SpanCharacteristic::~SpanCharacteristic(){
 
+  nvsDirty=false;                                  // pending delayed write is dropped with this Characteristic
   domusKit.Notifications.erase(std::remove_if(domusKit.Notifications.begin(),domusKit.Notifications.end(),[this](const SpanBuf &sb){return(sb.characteristic==this);}),domusKit.Notifications.end());
 
   if(service){
@@ -2810,8 +2942,7 @@ void SpanCharacteristic::setValFinish(boolean notify){
     }
 
     if(nvsKey){
-      nvs_set_str(domusKit.charNVS,nvsKey,value.STRING);    // store data
-      nvs_commit(domusKit.charNVS);
+      domusKit.queueOrWriteNvs(this);                            // write now (delay 0) or debounce until flushNvs()
     }
   }      
 }
