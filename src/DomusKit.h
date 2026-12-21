@@ -328,6 +328,10 @@ class Span{
   nvs_handle srpNVS;                            // handle for non-volatile storage of SRP data
   nvs_handle hapNVS;                            // handle for non-volatile-storage of HAP data
 
+  uint32_t nvsSaveDelayMs=0;                    // coalesce Characteristic NVS writes (0=immediate, default preserves raw sketch behavior)
+  boolean nvsCharPending=false;                 // a Characteristic marks nvsDirty and waits for nvsSaveDelayMs
+  unsigned long nvsLastDirtyMs=0;               // millis() of last delayed Characteristic change
+
   int connected=0;                              // WiFi connection status (increments upon each connect and disconnect)
   HS_ExpCounter wifiTimeCounter;                // exponentially-increasing wait time counter between WiFi connection attempts
   unsigned long alarmConnect=0;                 // time after which WiFi connection attempt should be tried again
@@ -398,6 +402,8 @@ class Span{
   unordered_map<char, SpanUserCommand *> UserCommands;                   // map of pointers to all UserCommands
 
   void pollTask();                                                       // poll HAP Clients and process any new HAP requests
+  void queueOrWriteNvs(SpanCharacteristic *chr);                        // update helper: write charNVS now (delay 0) or mark dirty for debounce
+  void clearNvsDirty();                                                  // clear pending delayed writes before erasing charNVS
   void setPollOwner(TaskHandle_t h){pollOwnerTask.store(h);}
   void clearPollOwner(TaskHandle_t h){TaskHandle_t expected=h;pollOwnerTask.compare_exchange_strong(expected,NULL);}
   boolean currentTaskHoldsPollLock(){return(pollOwnerTask.load()==xTaskGetCurrentTaskHandle());}
@@ -506,6 +512,10 @@ class Span{
   String getQRSvg(uint16_t sizePx=200);                                                  // returns inline SVG QR code for pairing payload ("" if unavailable)
   String exportPairingData();                                                            // exports accessory and controller pairing data (newline-delimited base64)
   boolean importPairingData(const char *data, boolean rebootAfter=false);                // validates and imports pairing data; true on success without corrupting NVS on failure
+  boolean syncPairingSetup(const char *setupCode8, const char *setupId4);               // syncs Setup Code + Setup ID/QR with a cloned board's sticker (either/both, null to skip)
+  Span& setNvsSaveDelay(uint32_t delayMs){nvsSaveDelayMs=delayMs; if(delayMs==0) flushNvs(); return(*this);} // coalesce Characteristic NVS writes (ms; 0=immediate)
+  uint32_t getNvsSaveDelay() const {return(nvsSaveDelayMs);}                            // returns current NVS save delay in ms
+  void flushNvs();                                                                       // writes all pending dirty Characteristics to NVS once and commits
   Span& setAdditionalPairing(boolean enable=true, uint32_t timeoutSec=0, boolean closeOnPair=true);  // opens/closes optional additional Pair-Setup window
   boolean getAdditionalPairing();                                                        // returns true if additional Pair-Setup window is open, auto-expiring if needed
   void deleteStoredValues(){processSerialCommand("V");}                                  // deletes stored Characteristic values from NVS
@@ -755,6 +765,7 @@ class SpanCharacteristic{
   boolean customRange=false;               // Flag for custom ranges
   char *validValues=NULL;                  // Optional JSON array of valid values.  Applicable only to uint8 Characteristics
   char *nvsKey=NULL;                       // key for NVS storage of Characteristic value
+  boolean nvsDirty=false;                  // pending delayed write to charNVS (cleared by flushNvs / destructor)
   boolean isCustom;                        // flag to indicate this is a Custom Characteristic
   boolean setRangeError=false;             // flag to indicate attempt to set Range on Characteristic that does not support changes to Range
   boolean setValidValuesError=false;       // flag to indicate attempt to set Valid Values on Characteristic that does not support changes to Valid Values
@@ -921,8 +932,7 @@ class SpanCharacteristic{
       }
     
       if(nvsKey){
-        nvs_set_u64(domusKit.charNVS,nvsKey,value.UINT64);            // store data as uint64_t regardless of actual type (it will be read correctly when access through uvGet())
-        nvs_commit(domusKit.charNVS);
+        domusKit.queueOrWriteNvs(this);                     // write now or debounce to avoid flash wear while dragging sliders
       }
     }
     

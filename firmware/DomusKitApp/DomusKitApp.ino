@@ -41,6 +41,7 @@
 #include "SpanRollback.h"
 #include "AppConfig.h"
 #include "AppDevices.h"
+#include "AppSensors.h"
 #include "ImprovSerial.h"
 #include "AppWebUI.h"
 
@@ -77,6 +78,7 @@ void setup() {
 
   // DomusKit core setup
   domusKit.setPortNum(1201);              // HAP TCP server on port 1201
+  domusKit.setNvsSaveDelay(2000);         // coalesce slider NVS writes (2 s debounce)
   domusKit.setSerialInputDisable(true);   // ImprovSerial owns Serial input
   domusKit.enableAutoSetupCode(true);     // unique per-device Setup Code + Setup ID
   domusKit.enableWatchdog(30);            // auto-reboot if firmware hangs
