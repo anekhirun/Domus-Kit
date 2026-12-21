@@ -23,7 +23,7 @@ DomusKit is distributed under the MIT License. It is built upon [HomeSpan](https
 
 |Component | Requirement | See Note |
 |---|:---:|:---:|
-|Current DomusKit Production Release | **0.3.0** | - |
+|Current DomusKit Production Release | **0.4.0** | - |
 | Supported Chips | **ESP32, S2, S3, C3, C5, and C6** | [^8266] |
 | Minimum Required [Arduino-ESP32 Core](https://github.com/espressif/arduino-esp32) | **3.3.0** | [^fail] |
 | Latest Core fully tested with DomusKit | **3.3.11** | [^tested] |
@@ -85,6 +85,59 @@ DomusKit is distributed under the MIT License. It is built upon [HomeSpan](https
   * Perform a Factory Reset
   * Launch the WiFi Access Point
 * A standalone, detailed End-User Guide
+
+## What's New in v0.4.0
+
+### 1. 11 No-Code Device Types in `DomusKitApp`
+
+* **Switches, Outlets, Lights, and PWM Dimmers** — 1–4 channels with brightness control, physical push buttons and rocker wall switches.
+* **Addressable RGB / RGBW / RGBCW / FW1906 6-byte Pixel Strips** — hue/saturation, brightness, color temperature (RGBCW) and 3–8 byte pixel formats including 6-byte FW1906 strips.
+* **Smart Fans** — 0–100% speed control using PWM or a relay.
+* **2-Relay Motorized Curtains & Roller Blinds** — open/stop/close, position slider and travel time with a **350 ms reversal dead-time safety interlock**.
+* **Garage Doors & Gates** — trigger-pulse relay control plus reed door sensor state.
+* **Door/Window Contact Sensors & Motion / Radar Presence Sensors** — normally-open/active-low inputs for contact, PIR, radar and presence modules.
+* **Temperature & Humidity Sensors** — zero-dependency, non-blocking drivers for **`DHT22`, `DHT11`, `DS18B20`, `SHT3x`, and `AHT20`**.
+* Expanded board presets and the bilingual Thai/English dashboard cover every device type, and the port-80 dashboard now always returns after exiting the Setup AP/Captive Portal (including Save & Connect, which closes the AP server and moves directly to `HS_WIFI_CONNECTING` without emitting `HS_AP_TERMINATED`).
+
+### 2. 1-Click Full Backup, Restore & Board Clone
+
+* **`/api/backup`** downloads all settings plus HomeKit pairing data as a single JSON file.
+* **`/api/restore`** restores configuration and, when pairing data is included, **`syncPairingSetup`** re-synchronizes the pairing/Setup payload so a replacement board keeps the same identity.
+* Replace a broken board or clone a configured unit **without re-pairing or losing Apple Home automations**.
+
+### 3. 1-Click Online Firmware Update & Streaming `/ota`
+
+* The local dashboard checks a **CORS-enabled GitHub Pages** manifest (`https://anekhirun.github.io/Domus-Kit/manifest.json`), picks the matching chip `.ota.bin`, streams it to `/ota` with **`DomusKitMagicCookie##2026`** validation, and keeps **Auto-Rollback** protection.
+* Existing v0.3.0 boards can upload the v0.4.0 `.ota.bin` from the local dashboard without losing settings.
+* The release workflow builds all four chips, attaches versioned assets to GitHub Releases on `v*` tags, and skips duplicate GitHub Pages deployment on tag pushes.
+
+### 4. 24/7 Hardware Longevity, Diagnostics & Recovery
+
+* **Core NVS Write Coalescing** — `setNvsSaveDelay(2000)` batches rapid NVS writes with `flushNvs()` support, reducing flash wear for high-frequency changes such as dimmer/PWM sliders.
+* **Smart Auto-Recover** — default 30-minute offline Wi-Fi watchdog flushes pending NVS writes and reboots to restore connectivity.
+* **Live Diagnostics & Event Logs** panel in the dashboard showing uptime, free/minimum heap, reset reason, Auto-Recover state and recent events.
+
+### 5. v0.4.0 Flash & RAM Usage
+
+Measured with `arduino-cli 1.6.0`, Arduino-ESP32 core **3.3.11**, final v0.4.0 source:
+
+**Core Library — `src/src.ino`** (FQBN `esp32:esp32:esp32`, max Flash 1,310,720 bytes):
+
+| Build | Flash (bytes) | Flash % | RAM (bytes) | RAM % |
+|---|---:|---:|---:|---:|
+| v0.4.0 Default (all features on) | 1,252,452 | 95% | 57,184 | 17% |
+| v0.4.0 Slim (all opt-out flags off) | 1,163,920 | 88% | 53,152 | 16% |
+
+Slim flags: `-DDK_ENABLE_WEBLOG=0 -DDK_ENABLE_OTA=0 -DDK_ENABLE_ETHERNET=0 -DDK_ENABLE_SPANPOINT=0 -DDK_ENABLE_CAPTIVE_DNS=0 -DDK_LOG_MAX_LEVEL=0`
+
+**`firmware/DomusKitApp`** (all four chips, `PartitionScheme=min_spiffs`, max Flash 1,966,080 bytes):
+
+| Chip | FQBN | Flash (bytes) | Flash % | RAM (bytes) | RAM % |
+|---|---|---:|---:|---:|---:|
+| ESP32 | `esp32:esp32:esp32:PartitionScheme=min_spiffs` | 1,477,040 | 75% | 61,776 | 18% |
+| ESP32-C3 | `esp32:esp32:esp32c3:PartitionScheme=min_spiffs` | 1,572,525 | 79% | 49,096 | 14% |
+| ESP32-S3 | `esp32:esp32:esp32s3:PartitionScheme=min_spiffs` | 1,445,056 | 73% | 58,768 | 17% |
+| ESP32-C6 | `esp32:esp32:esp32c6:PartitionScheme=min_spiffs` | 1,584,646 | 80% | 55,796 | 17% |
 
 ## What's New in v0.3.0
 
