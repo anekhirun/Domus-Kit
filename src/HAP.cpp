@@ -83,7 +83,8 @@ static void recordPairSetupFailure(){
   if(idx>5)
     idx=5;
 
-  HAPClient::pairCooldownUntilMs=millis()+backoffSec[idx]*1000UL;
+  unsigned long cooldownUntil=millis()+backoffSec[idx]*1000UL;
+  HAPClient::pairCooldownUntilMs=(cooldownUntil==0)?1:cooldownUntil;
 }
 
 //////////////////////////////////////
@@ -162,6 +163,8 @@ static boolean parseContentLengthHeader(const char *header, int maxLen, int &con
   }
   if(p==start)
     return false;
+  if(*p!='\0' && *p!='\r' && *p!='\n' && *p!=' ' && *p!='\t')
+    return false;
 
   contentLength=(int)val;
   return true;
@@ -194,6 +197,7 @@ void HAPClient::init(){
 
   size_t len=0;                                 // required to read blobs from NVS
 
+#if DK_ENABLE_OTA
   if(strlen(domusKit.spanOTA.otaPwd)==0){                                 // OTA password has not been specified in sketch
     if(nvs_get_str(domusKit.otaNVS,"OTADATA",NULL,&len)==ESP_OK && len>0 && len<=sizeof(domusKit.spanOTA.otaPwd)){
       size_t cap=sizeof(domusKit.spanOTA.otaPwd);
@@ -203,6 +207,7 @@ void HAPClient::init(){
       domusKit.spanOTA.setPassword(DEFAULT_OTA_PASSWORD);                 // ...use default password
     }
   }
+#endif
   
   if(!strlen(domusKit.qrID)){                                             // if Setup ID has not been specified in sketch
     if(nvs_get_str(domusKit.hapNVS,"SETUPID",NULL,&len)==ESP_OK && len==sizeof(domusKit.qrID)){  // check for saved value
@@ -485,7 +490,9 @@ void HAPClient::processRequest(){
       
   if(!strncmp(body,"GET ",4)){                                                                                         // this is a GET request
 
+#if DK_ENABLE_WEBLOG
     int refreshTime;
+#endif
                     
     if(!strncmp(body,"GET /accessories ",17))                                                                          // GET ACCESSORIES
       getAccessoriesURL();
@@ -493,11 +500,13 @@ void HAPClient::processRequest(){
     else if(!strncmp(body,"GET /characteristics?",21))                                                                 // GET CHARACTERISTICS
       getCharacteristicsURL(body+21);
 
+#if DK_ENABLE_WEBLOG
     else if(domusKit.webLog.isEnabled && domusKit.webLog.checkJSON(body+4))                                            // OPTIONAL (NON-HAP) STATUS JSON REQUEST
       getStatusJSON(this,NULL,NULL);
 
     else if(domusKit.webLog.isEnabled && (refreshTime=domusKit.webLog.check(body+4))>=0)                               // OPTIONAL (NON-HAP) STATUS REQUEST
       getStatusURL(this,NULL,NULL,refreshTime);
+#endif
 
     else {
       notFoundError();
@@ -613,12 +622,15 @@ int HAPClient::postPairSetupURL(uint8_t *content, size_t len){
     return(0);
   };
 
-  if((int32_t)(millis()-pairCooldownUntilMs)<0){               // Pair-Setup brute-force cooldown active
-    LOG0("\n*** ERROR: Pair-Setup temporarily unavailable (cooling down)\n\n");
-    responseTLV.add(kTLVType_State,tlvState+1);
-    responseTLV.add(kTLVType_Error,tagError_Busy);
-    tlvRespond(responseTLV);
-    return(0);
+  if(pairCooldownUntilMs!=0){
+    if((int32_t)(millis()-pairCooldownUntilMs)<0){               // Pair-Setup brute-force cooldown active
+      LOG0("\n*** ERROR: Pair-Setup temporarily unavailable (cooling down)\n\n");
+      responseTLV.add(kTLVType_State,tlvState+1);
+      responseTLV.add(kTLVType_Error,tagError_Busy);
+      tlvRespond(responseTLV);
+      return(0);
+    }
+    pairCooldownUntilMs=0;
   }
 
   if(pairClient!=NULL && pairClient!=this){
@@ -1430,6 +1442,7 @@ int HAPClient::putPrepareURL(char *json){
 
 //////////////////////////////////////
 
+#if DK_ENABLE_WEBLOG
 void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *, void *), void *user_data, int refreshTime){
 
   std::shared_lock readLock(domusKit.webLog.mux);        // wait for mux to be unlocked, or already locked non-exclusively, and then lock *non-exclusively* to prevent writing in vLog
@@ -1488,7 +1501,11 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
   if(domusKit.compileTime)
     hapOut << "<tr><td>Compile Time:</td><td>" << domusKit.compileTime << "</td></tr>\n";
 
-  if(!domusKit.ethernetEnabled){
+  boolean ethernet=false;
+#if DK_ENABLE_ETHERNET
+  ethernet=domusKit.ethernetEnabled;
+#endif
+  if(!ethernet){
     hapOut << "<tr><td>WiFi Disconnects:</td><td>" << domusKit.connected/2 << "</td></tr>\n";
     hapOut << "<tr><td>WiFi Signal:</td><td>" << (WiFi.getBand()==1?"2.4 GHz @ ":"5.0 GHz @ ") << (int)WiFi.RSSI() << " dBm</td></tr>\n";
     if(domusKit.bssidNames.count(WiFi.BSSIDstr().c_str()))
@@ -1498,12 +1515,15 @@ void HAPClient::getStatusURL(HAPClient *hapClient, void (*callBack)(const char *
     hapOut << "<tr><td>WiFi Local IPv4:</td><td>" << WiFi.localIP().toString().c_str() << "</td></tr>\n";
     hapOut << "<tr><td>WiFi Local IPv6:</td><td>" << domusKit.getUniqueLocalIPv6(WiFi).toString().c_str() << "</td></tr>\n";
     hapOut << "<tr><td>WiFi Gateway:</td><td>" << WiFi.gatewayIP().toString().c_str() << "</td></tr>\n";
-  } else {
+  }
+#if DK_ENABLE_ETHERNET
+  else {
     hapOut << "<tr><td>Ethernet Disconnects:</td><td>" << domusKit.connected/2 << "</td></tr>\n";
     hapOut << "<tr><td>Ethernet Local IPv4:</td><td>" << ETH.localIP().toString().c_str() << "</td></tr>\n";    
     hapOut << "<tr><td>Ethernet Local IPv6:</td><td>" << domusKit.getUniqueLocalIPv6(ETH).toString().c_str() << "</td></tr>\n";
     hapOut << "<tr><td>Ethernet Gateway:</td><td>" << ETH.gatewayIP().toString().c_str() << "</td></tr>\n";    
   }
+#endif
   
   hapOut << "<tr><td>ESP32 Board:</td><td>" << ARDUINO_BOARD << "</td></tr>\n";
   hapOut << "<tr><td>Arduino-ESP Version:</td><td>" << ARDUINO_ESP_VERSION << "</td></tr>\n";
@@ -1603,11 +1623,26 @@ void HAPClient::getStatusJSON(HAPClient *hapClient, void (*callBack)(const char 
   int adminControllers=HAPClient::nAdminControllers();
   boolean paired=adminControllers>0;
   boolean additionalPairing=domusKit.getAdditionalPairing();
-  boolean ethernet=domusKit.ethernetEnabled;
-  String ipStr=ethernet?ETH.localIP().toString():WiFi.localIP().toString();
-  String ipv6Str=ethernet?domusKit.getUniqueLocalIPv6(ETH).toString():domusKit.getUniqueLocalIPv6(WiFi).toString();
-  String bssidStr=ethernet?String(""):WiFi.BSSIDstr();
-  int rssi=ethernet?0:(int)WiFi.RSSI();
+  boolean ethernet=false;
+#if DK_ENABLE_ETHERNET
+  ethernet=domusKit.ethernetEnabled;
+#endif
+  String ipStr, ipv6Str, bssidStr;
+  int rssi;
+#if DK_ENABLE_ETHERNET
+  if(ethernet){
+    ipStr=ETH.localIP().toString();
+    ipv6Str=domusKit.getUniqueLocalIPv6(ETH).toString();
+    bssidStr="";
+    rssi=0;
+  } else
+#endif
+  {
+    ipStr=WiFi.localIP().toString();
+    ipv6Str=domusKit.getUniqueLocalIPv6(WiFi).toString();
+    bssidStr=WiFi.BSSIDstr();
+    rssi=(int)WiFi.RSSI();
+  }
 
   char idfVersion[24];
   sprintf(idfVersion,"%d.%d.%d",ESP_IDF_VERSION_MAJOR,ESP_IDF_VERSION_MINOR,ESP_IDF_VERSION_PATCH);
@@ -1669,6 +1704,13 @@ void HAPClient::getStatusJSON(HAPClient *hapClient, void (*callBack)(const char 
     LOG2("------------ SENT! --------------\n");
   }
 }
+#else
+void HAPClient::getStatusURL(HAPClient *, void (*)(const char *, void *), void *, int){
+}
+
+void HAPClient::getStatusJSON(HAPClient *, void (*)(const char *, void *), void *){
+}
+#endif
 
 //////////////////////////////////////
 

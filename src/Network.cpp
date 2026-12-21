@@ -60,6 +60,8 @@ static boolean parseContentLengthHeader(const char *header, int maxLen, int &con
   }
   if(p==start)
     return false;
+  if(*p!='\0' && *p!='\r' && *p!='\n' && *p!=' ' && *p!='\t')
+    return false;
 
   contentLength=(int)val;
   return true;

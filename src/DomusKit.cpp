@@ -26,6 +26,7 @@
  ********************************************************************************/
 
 #include "version.h"
+#include "Settings.h"
  
 #include <ESPmDNS.h>
 #include <nvs_flash.h>
@@ -34,17 +35,21 @@
 #include <driver/ledc.h>
 #include <mbedtls/version.h>
 #include <esp_task_wdt.h>
-#include <esp_sntp.h>
+#if DK_ENABLE_WEBLOG
+  #include <esp_sntp.h>
+#endif
 #include <esp_wifi.h>
 #include <esp_app_format.h>
 #include <esp_flash.h>
 
-#if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 2)
-  #include <SHA2Builder.h>
-  typedef SHA256Builder hsOtaHash_t;
-#else
-  #include <MD5Builder.h>
-  typedef MD5Builder hsOtaHash_t;
+#if DK_ENABLE_OTA
+  #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 2)
+    #include <SHA2Builder.h>
+    typedef SHA256Builder hsOtaHash_t;
+  #else
+    #include <MD5Builder.h>
+    typedef MD5Builder hsOtaHash_t;
+  #endif
 #endif
 
 #include "DomusKit.h"
@@ -114,6 +119,7 @@ void Span::init(){
   networkEventQueue=xQueueCreate(20,sizeof(arduino_event_t));             // queue to transmit network events
 
   Network.onEvent([](arduino_event_t *event){
+#if DK_ENABLE_ETHERNET
     if(event->event_id==ARDUINO_EVENT_ETH_START){
       domusKit.ethernetStarted=true;
       domusKit.ethernetEnabled=true;
@@ -122,6 +128,7 @@ void Span::init(){
       if(!domusKit.ethernetForced)
         domusKit.ethernetEnabled=false;
     }
+#endif
     xQueueSend(domusKit.networkEventQueue, event, (TickType_t) 0);
   });
 }
@@ -137,7 +144,9 @@ void Span::begin(Category catID, const char *_displayName, const char *_hostName
   asprintf(&modelName,"%s",_modelName);
   sprintf(this->category,"%d",(int)catID);
 
+#if DK_ENABLE_SPANPOINT
   SpanPoint::setAsHub();
+#endif
 
   statusLED=new Blinker(statusDevice,autoOffLED);             // create Status LED, even is statusDevice is NULL
 
@@ -163,6 +172,7 @@ void Span::begin(Category catID, const char *_displayName, const char *_hostName
 
   processSerialCommand("c");        // print domusKit configuration
 
+#if DK_ENABLE_OTA
   uint8_t otaRequired=0;
   nvs_get_u8(otaNVS,"OTA_REQUIRED",&otaRequired);
   nvs_set_u8(otaNVS,"OTA_REQUIRED",0);
@@ -172,6 +182,7 @@ void Span::begin(Category catID, const char *_displayName, const char *_hostName
     delay(100);
     esp_ota_mark_app_invalid_rollback_and_reboot();
   }
+#endif
   
 }  // begin
 
@@ -237,8 +248,10 @@ void Span::pollTask() {
     getAdditionalPairing();
 
   if(!ethernetEnabled && strlen(network.wifiData.ssid) && !(connected%2) && millis()>alarmConnect){
+#if DK_ENABLE_WEBLOG
     if(verboseWifiReconnect)
       addWebLog(true,"Trying to connect to %s.  Waiting %ld sec...",network.wifiData.ssid,wifiTimeCounter/1000);
+#endif
     
     alarmConnect=millis()+(wifiTimeCounter++);
     wifiBegin(network.wifiData.ssid,network.wifiData.pwd);
@@ -315,8 +328,10 @@ void Span::pollTask() {
   HAPClient::checkNotifications();  
   HAPClient::checkTimedWrites();
 
+#if DK_ENABLE_OTA
   if(spanOTA.enabled)
     ArduinoOTA.handle();
+#endif
 
   if(controlButton && controlButton->primed())
     setStatus(HS_ENTERING_CONFIG_MODE);
@@ -439,7 +454,9 @@ void Span::networkCallback(const arduino_event_t &event){
     case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
       if(connected%2){
         connected++;
+#if DK_ENABLE_WEBLOG
         addWebLog(true,"*** WiFi Connection Lost!");
+#endif
         wifiTimeCounter.reset();
         alarmConnect=millis();
         if(rescanInitialTime>0){
@@ -454,15 +471,21 @@ void Span::networkCallback(const arduino_event_t &event){
     case ARDUINO_EVENT_WIFI_STA_GOT_IP6:
       if(event.event_id==ARDUINO_EVENT_WIFI_STA_GOT_IP6){
         IPAddress ip6=IPAddress(IPv6, (const uint8_t *)event.event_info.got_ip6.ip6_info.ip.addr, event.event_info.got_ip6.ip6_info.ip.zone);
+#if DK_ENABLE_WEBLOG
         addWebLog(true,"Received IPv6 Address: %s",ip6.toString(true).c_str());
+#endif
       } else {
+#if DK_ENABLE_WEBLOG
         addWebLog(true,"Received IPv4 Address: %s",WiFi.localIP().toString().c_str());
+#endif
       }
       if(!(connected%2)){
+#if DK_ENABLE_WEBLOG
         if(bssidNames.count(WiFi.BSSIDstr().c_str()))
           addWebLog(true,"WiFi Connected! (RSI=%d  BSSID=%s  \"%s\")",WiFi.RSSI(),WiFi.BSSIDstr().c_str(),bssidNames[WiFi.BSSIDstr().c_str()].c_str());
         else
           addWebLog(true,"WiFi Connected! (RSI=%d  BSSID=%s)",WiFi.RSSI(),WiFi.BSSIDstr().c_str());      
+#endif
         connected++;
         if(connected==1)
           configureNetwork();
@@ -479,7 +502,9 @@ void Span::networkCallback(const arduino_event_t &event){
     case ARDUINO_EVENT_WIFI_SCAN_DONE:
       if(rescanStatus==RESCAN_RUNNING){
         if(WiFi.scanComplete()>0 && WiFi.BSSIDstr(0)!=WiFi.BSSIDstr() && WiFi.RSSI(0)>=WiFi.RSSI()+rescanThreshold){
+#if DK_ENABLE_WEBLOG
           addWebLog(true,"*** Switching to Access Point with stronger RSSI...");
+#endif
           WiFi.disconnect();
           delay(10);
           return;
@@ -496,6 +521,7 @@ void Span::networkCallback(const arduino_event_t &event){
       resetStatus();     
     break;
 
+#if DK_ENABLE_ETHERNET
     case ARDUINO_EVENT_ETH_START:
       ethernetStarted=true;
       ethernetEnabled=true;
@@ -508,7 +534,9 @@ void Span::networkCallback(const arduino_event_t &event){
         ethernetEnabled=false;
       if(connected%2){
         connected++;
+#if DK_ENABLE_WEBLOG
         addWebLog(true,"*** Ethernet Stopped!");
+#endif
       }
       wifiTimeCounter.reset();
       alarmConnect=millis();
@@ -523,12 +551,18 @@ void Span::networkCallback(const arduino_event_t &event){
     case ARDUINO_EVENT_ETH_GOT_IP6:
       if(event.event_id==ARDUINO_EVENT_ETH_GOT_IP6){
         IPAddress ip6=IPAddress(IPv6, (const uint8_t *)event.event_info.got_ip6.ip6_info.ip.addr, event.event_info.got_ip6.ip6_info.ip.zone);
+#if DK_ENABLE_WEBLOG
         addWebLog(true,"Received IPv6 Address: %s",ip6.toString(true).c_str());
+#endif
       } else {
+#if DK_ENABLE_WEBLOG
         addWebLog(true,"Received IPv4 Address: %s",ETH.localIP().toString().c_str());
+#endif
       }
       if(!(connected%2)){
+#if DK_ENABLE_WEBLOG
         addWebLog(true,"Ethernet Connected!");      
+#endif
         connected++;
         if(connected==1)
           configureNetwork();
@@ -541,10 +575,13 @@ void Span::networkCallback(const arduino_event_t &event){
     case ARDUINO_EVENT_ETH_DISCONNECTED:
       if(connected%2){
         connected++;
+#if DK_ENABLE_WEBLOG
         addWebLog(true,"*** Ethernet Connection Lost!");
+#endif
         resetStatus();     
       }
     break;
+#endif
                 
     default:
       // LOG2("Event Callback: %s\n",Network.eventName(event.event_id));
@@ -639,6 +676,7 @@ void Span::configureNetwork(){
   mbedtls_base64_encode((uint8_t *)setupHash,9,&len,hashOutput,4);    // Step 3: Encode the first 4 bytes of hashOutput in base64, which results in an 8-character, null-terminated, setupHash
   mdns_service_txt_item_set("_hap","_tcp","sh",setupHash);            // Step 4: broadcast the resulting Setup Hash
 
+#if DK_ENABLE_OTA
   if(spanOTA.enabled){
     ArduinoOTA.setHostname(hostName);
     if(spanOTA.auth)
@@ -655,9 +693,11 @@ void Span::configureNetwork(){
       LOG0("DISABLED!\n");    
     LOG0("Auto Rollback:          %s",verifyRollbackLater()?"Enabled\n\n":"Disabled\n\n");
   }
+#endif
   
   mdns_service_txt_item_set("_hap","_tcp","ota",spanOTA.enabled?"yes":"no");                // OTA status (info only - NOT used by HAP)
 
+#if DK_ENABLE_WEBLOG
   if(webLog.isEnabled){
     mdns_service_txt_item_set("_hap","_tcp","logURL",webLog.statusURL);                     // Web Log status (info only - NOT used by HAP)
     
@@ -666,6 +706,7 @@ void Span::configureNetwork(){
 
   if(webLog.timeServer)
     xTaskCreateUniversal(webLog.initTime, "timeSeverTaskHandle", 8096, &webLog, 1, NULL, 0);  
+#endif
   
   LOG0("Starting HAP Server on port %d...\n\n",tcpPortNum);
 
@@ -879,17 +920,26 @@ void Span::processSerialCommand(const char *c){
       
       LOG0("\n*** DomusKit Status ***\n\n");
 
-      if(!ethernetEnabled){
+      boolean ethStatus=false;
+#if DK_ENABLE_ETHERNET
+      ethStatus=ethernetEnabled;
+#endif
+      if(!ethStatus){
         LOG0("IP Addresses:      IPv4 = %s  IPv6 = %s  (Band: %s  RSSI=%d  BSSID=%s",WiFi.localIP().toString().c_str(),getUniqueLocalIPv6(WiFi).toString().c_str(),WiFi.getBand()==1?"2.4 GHz":"5.0 GHz",WiFi.RSSI(),WiFi.BSSIDstr().c_str());
         if(bssidNames.count(WiFi.BSSIDstr().c_str()))
           LOG0("  \"%s\"",bssidNames[WiFi.BSSIDstr().c_str()].c_str());
         LOG0(")\n");
-      } else {
+      }
+#if DK_ENABLE_ETHERNET
+      else {
         LOG0("IP Addresses:      IPv4 = %s  IPv6 = %s  (Ethernet)\n",ETH.localIP().toString().c_str(),getUniqueLocalIPv6(ETH).toString().c_str());        
       }
+#endif
       
+#if DK_ENABLE_WEBLOG
       if(webLog.isEnabled && hostName!=NULL)   
         LOG0("Web Logging:       http://%s.local:%d%s\n",hostName,tcpPortNum,webLog.statusURL);
+#endif
 
       LOG0("\n");
       HAPClient::printControllers();
@@ -940,7 +990,7 @@ void Span::processSerialCommand(const char *c){
     break;
     
     case 'O': {
-
+#if DK_ENABLE_OTA
       char textPwd[68]="\0";
       
       LOG0("\n>>> New OTA Password, or <return> to cancel request: ");
@@ -966,6 +1016,9 @@ void Span::processSerialCommand(const char *c){
       if(!spanOTA.enabled)
         LOG0("... Note: OTA has not been enabled in this sketch.\n");
       LOG0("\n");
+#else
+      LOG0("\n*** OTA support is disabled in this build.\n\n");
+#endif
     }
     break;
 
@@ -1300,6 +1353,7 @@ void Span::processSerialCommand(const char *c){
         }
       }
 
+#if DK_ENABLE_SPANPOINT
       if(SpanPoint::SpanPoints.size()>0){
         uint8_t channel;
         wifi_second_chan_t channel2; 
@@ -1313,6 +1367,7 @@ void Span::processSerialCommand(const char *c){
                  (*it)->sendSize,(*it)->receiveSize,(*it)->receiveSize?uxQueueSpacesAvailable((*it)->receiveQueue):0,esp_now_is_peer_exist((*it)->peerInfo.peer_addr)?"":"(max connections exceeded!)");           
         LOG0("\nSpanPoint using WiFi Channel %d%s\n",channel,WiFi.status()!=WL_CONNECTED?" (subject to change once WiFi connection established)":"");
       }
+#endif
 
       LOG0("\nConfigured as Bridge: %s\n",isBridge?"YES":"NO");
       if(!isBridge && Accessories.size()>1)
@@ -1473,6 +1528,7 @@ void Span::processSerialCommand(const char *c){
 
 ///////////////////////////////
 
+#if DK_ENABLE_WEBLOG
 void Span::getWebLog(void (*f)(const char *, void *), void *user_data){
   std::shared_lock<std::shared_mutex> pollLock(pollMutex, std::defer_lock);
   if(pollTaskHandle != NULL && xTaskGetCurrentTaskHandle() != pollTaskHandle)
@@ -1488,6 +1544,7 @@ void Span::getWebLogJSON(void (*f)(const char *, void *), void *user_data){
     pollLock.lock();
   HAPClient::getStatusJSON(NULL,f,user_data);
 }
+#endif
 
 ///////////////////////////////
 
@@ -2959,6 +3016,7 @@ SpanUserCommand::SpanUserCommand(char c, const char *s, void (*f)(const char *, 
 //        SpanWebLog         //
 ///////////////////////////////
 
+#if DK_ENABLE_WEBLOG
 void SpanWebLog::init(uint16_t maxEntries, const char *serv, const char *tz, const char *url){
   if(log){
     for(int i=0;i<this->maxEntries && i<nEntries;i++)
@@ -3090,11 +3148,19 @@ void SpanWebLog::vLog(boolean sysMsg, const char *fmt, va_list ap){
 
   free(buf);
 }
+#else
+void SpanWebLog::init(uint16_t, const char *, const char *, const char *){}
+void SpanWebLog::initTime(void *){}
+int SpanWebLog::check(const char *){return(-1);}
+boolean SpanWebLog::checkJSON(const char *){return(false);}
+void SpanWebLog::vLog(boolean, const char *, va_list){}
+#endif
 
 ///////////////////////////////
 //         SpanOTA           //
 ///////////////////////////////
 
+#if DK_ENABLE_OTA
 int SpanOTA::init(boolean _auth, boolean _safeLoad, const char *pwd){
   if(esp_ota_get_running_partition()==esp_ota_get_next_update_partition(NULL)){
     LOG0("\n*** WARNING: Can't start OTA Server - Partition table used to compile this sketch is not configured for OTA.\n\n");
@@ -3208,6 +3274,15 @@ void SpanOTA::error(ota_error_t err){
   otaPercent=0;
 }
 
+#else
+int SpanOTA::init(boolean, boolean, const char *){return(-1);}
+int SpanOTA::setPassword(const char *){return(-1);}
+void SpanOTA::start(){}
+void SpanOTA::end(){}
+void SpanOTA::progress(uint32_t, uint32_t){}
+void SpanOTA::error(int){}
+#endif
+
 ///////////////////////////////
 
 int SpanOTA::otaPercent;
@@ -3219,6 +3294,7 @@ boolean SpanOTA::auth;
 //        SpanPoint          //
 ///////////////////////////////
 
+#if DK_ENABLE_SPANPOINT
 SpanPoint::SpanPoint(const char *macAddress, int sendSize, int receiveSize, int queueDepth, boolean useAPaddress){
 
   if(sscanf(macAddress,"%hhx:%hhx:%hhx:%hhx:%hhx:%hhx",peerInfo.peer_addr,peerInfo.peer_addr+1,peerInfo.peer_addr+2,peerInfo.peer_addr+3,peerInfo.peer_addr+4,peerInfo.peer_addr+5)!=6){
@@ -3417,6 +3493,7 @@ vector<SpanPoint *, Mallocator<SpanPoint *>> SpanPoint::SpanPoints;
 uint16_t SpanPoint::channelMask=0x3FFE;
 QueueHandle_t SpanPoint::statusQueue;
 nvs_handle SpanPoint::pointNVS;
+#endif
 
 ///////////////////////////////
 //          MISC             //

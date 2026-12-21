@@ -39,9 +39,17 @@
 #include <shared_mutex>
 #include <functional>
 #include <nvs.h>
-#include <ArduinoOTA.h>
-#include <ETH.h>
-#include <esp_now.h>
+#include "Settings.h"
+
+#if DK_ENABLE_OTA
+  #include <ArduinoOTA.h>
+#endif
+#if DK_ENABLE_ETHERNET
+  #include <ETH.h>
+#endif
+#if DK_ENABLE_SPANPOINT
+  #include <esp_now.h>
+#endif
 #include <mbedtls/base64.h>
 #include <esp_ota_ops.h>
 
@@ -51,7 +59,6 @@
 #include "src/extras/PwmPin.h"
 #include "src/extras/StepperControl.h"
 
-#include "Settings.h"
 #include "Utils.h"
 #include "Network_HS.h"
 #include "HAPConstants.h"
@@ -258,7 +265,11 @@ struct SpanOTA{                               // manages OTA process
   static void start();
   static void end();
   static void progress(uint32_t progress, uint32_t total);
+#if DK_ENABLE_OTA
   static void error(ota_error_t err);
+#else
+  static void error(int err);
+#endif
 };
 
 //////////////////////////////////////
@@ -483,7 +494,11 @@ class Span{
   Span& setControllerCallback(void (*f)()){controllerCallback=f;return(*this);}          // sets an optional user-defined function to call whenever a Controller is added/removed
   Span& setWifiBegin(void (*f)(const char *, const char *)){wifiBegin=f;return(*this);}  // sets an optional user-defined function to over-ride WiFi.begin() with additional logic
   Span& setPollingCallback(void (*f)()){pollingCallback=f;return(*this);}                // sets an optional user-defined function to call upon INITIAL completion of the polling task (only called once)
+#if DK_ENABLE_ETHERNET
   Span& useEthernet(){ethernetForced=true;ethernetEnabled=true;return(*this);}          // force use of Ethernet instead of WiFi, even if ETH not called or Ethernet card not detected
+#else
+  Span& useEthernet(){return(*this);}                                                    // no-op when Ethernet is compiled out
+#endif
   boolean usingEthernet(){return(ethernetEnabled);}                                      // returns true if Ethernet is being used, else false if WiFi is being used
   Span& forceNewConfigNumber(){forceConfigIncrement=true;return(*this);}                 // force configuration increment when updateDatabase() is called even if database has not changed 
 
@@ -491,11 +506,17 @@ class Span{
   Span& setHostNameSuffix(const char *suffix){free(hostNameSuffix);hostNameSuffix=NULL;asprintf(&hostNameSuffix,"%s",suffix);return(*this);}          // sets the hostName suffix to be used instead of the 6-byte AccessoryID
   Span& setCompileTime(const char *compTime=__DATE__ " " __TIME__){free(compileTime);compileTime=NULL;asprintf(&compileTime,"%s",compTime);return(*this);}  // sets the compile time to compTime; default is to use compiler-provided date/time
  
+#if DK_ENABLE_OTA
   int enableOTA(boolean auth=true, boolean safeLoad=true){return(spanOTA.init(auth, safeLoad, NULL));}   // enables Over-the-Air updates, with (auth=true) or without (auth=false) authorization password  
   int enableOTA(const char *pwd, boolean safeLoad=true){return(spanOTA.init(true, safeLoad, pwd));}      // enables Over-the-Air updates, with custom authorization password (overrides any password stored with the 'O' command)
+#else
+  int enableOTA(boolean=true, boolean=true){return(-1);}                                                 // OTA compiled out
+  int enableOTA(const char *pwd, boolean=true){(void)pwd;return(-1);}                                    // OTA compiled out
+#endif
 
   void markSketchOK(){esp_ota_mark_app_valid_cancel_rollback();}
 
+#if DK_ENABLE_WEBLOG
   Span& enableWebLog(uint16_t maxEntries=0, const char *serv=NULL, const char *tz="UTC", const char *url=DEFAULT_WEBLOG_URL){     // enable Web Logging
     webLog.init(maxEntries, serv, tz, url);
     return(*this);
@@ -523,6 +544,17 @@ class Span{
   void getWebLog(void (*f)(const char *, void *), void *);
   void getWebLogJSON(void (*f)(const char *, void *), void *user_data);
   void assumeTimeAcquired(){webLog.timeInit=true;}
+#else
+  Span& enableWebLog(uint16_t maxEntries=0, const char *serv=NULL, const char *tz="UTC", const char *url=DEFAULT_WEBLOG_URL){(void)maxEntries;(void)serv;(void)tz;(void)url;return(*this);}  // Web Log compiled out
+  void addWebLog(boolean, const char*, ...){}                                                                                       // Web Log compiled out
+  Span& setWebLogCSS(const char *css, boolean isURI=false){(void)css;(void)isURI;return(*this);}                                    // Web Log compiled out
+  Span& setWebLogCallback(void (*f)(String &)){weblogCallback=f;return(*this);}
+  Span& setWebLogFavicon(const char *favicon=DEFAULT_FAVICON){(void)favicon;return(*this);}                                         // Web Log compiled out
+  void getWebLog(void (*f)(const char *, void *), void *user_data){(void)f;(void)user_data;}                                         // Web Log compiled out
+  void getWebLogJSON(void (*f)(const char *, void *), void *user_data){(void)f;(void)user_data;}                                    // Web Log compiled out
+  void assumeTimeAcquired(){}                                                                                                       // Web Log compiled out
+#endif
+
 
   Span& setVerboseWifiReconnect(bool verbose=true){verboseWifiReconnect=verbose;return(*this);}
 
@@ -536,7 +568,11 @@ class Span{
 
   TaskHandle_t getAutoPollTask(){return(pollTaskHandle);}
 
+#if DK_ENABLE_WEBLOG
   Span& setTimeServerTimeout(uint32_t tSec){webLog.waitTime=tSec*1000;return(*this);}    // sets wait time (in seconds) for optional web log time server to connect
+#else
+  Span& setTimeServerTimeout(uint32_t tSec){(void)tSec;return(*this);}                   // Web Log compiled out
+#endif
   
   Span& enableWiFiRescan(uint32_t iTime=1, uint32_t pTime=0, int thresh=3){              // enables periodic WiFi rescan to search for stronger BSSID
     rescanInitialTime=iTime*60000;
@@ -946,6 +982,7 @@ class SpanUserCommand {
 
 ///////////////////////////////
 
+#if DK_ENABLE_SPANPOINT
 class SpanPoint {
 
   friend class Span;
@@ -992,6 +1029,7 @@ class SpanPoint {
   boolean send(const void *data);
   uint32_t time(){return(millis()-receiveTime);}
 };
+#endif
 
 /////////////////////////////////////////////////
 

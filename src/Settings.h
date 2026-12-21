@@ -28,6 +28,26 @@
 #pragma once
 
 //////////////////////////////////////////////////////
+//      OPT-OUT COMPILE-TIME FEATURE FLAGS          //
+//  Defaults (all 1/2) preserve full v0.1.0 behavior //
+
+#ifndef DK_ENABLE_WEBLOG
+  #define DK_ENABLE_WEBLOG 1
+#endif
+#ifndef DK_ENABLE_OTA
+  #define DK_ENABLE_OTA 1
+#endif
+#ifndef DK_ENABLE_ETHERNET
+  #define DK_ENABLE_ETHERNET 1
+#endif
+#ifndef DK_ENABLE_SPANPOINT
+  #define DK_ENABLE_SPANPOINT 1
+#endif
+#ifndef DK_LOG_MAX_LEVEL
+  #define DK_LOG_MAX_LEVEL 2
+#endif
+
+//////////////////////////////////////////////////////
 //                DEFAULT SETTINGS                  //  
 
 #define     DEFAULT_CATEGORY          Category::Lighting  // change with optional first argument in domusKit.begin()
@@ -70,11 +90,27 @@
 //      Message Log Level Control Macros           //
 //       0=Minimal, 1=Informative, 2=All           //
 
-#define LOG0(format,...) do{ if(domusKit.getLogLevel()>=0)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
-#define LOG1(format,...) do{ if(domusKit.getLogLevel()>=1)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
-#define LOG2(format,...) do{ if(domusKit.getLogLevel()>=2)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
+#if DK_LOG_MAX_LEVEL >= 0
+  #define LOG0(format,...) do{ if(domusKit.getLogLevel()>=0)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
+#else
+  #define LOG0(format,...) do{}while(0)
+#endif
+#if DK_LOG_MAX_LEVEL >= 1
+  #define LOG1(format,...) do{ if(domusKit.getLogLevel()>=1)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
+#else
+  #define LOG1(format,...) do{}while(0)
+#endif
+#if DK_LOG_MAX_LEVEL >= 2
+  #define LOG2(format,...) do{ if(domusKit.getLogLevel()>=2)Serial.print ##__VA_OPT__(f)(format __VA_OPT__(,) __VA_ARGS__); }while(0)
+#else
+  #define LOG2(format,...) do{}while(0)
+#endif
 
-#define WEBLOG(format,...) domusKit.addWebLog(false, format __VA_OPT__(,) __VA_ARGS__);
+#if DK_ENABLE_WEBLOG
+  #define WEBLOG(format,...) domusKit.addWebLog(false, format __VA_OPT__(,) __VA_ARGS__);
+#else
+  #define WEBLOG(format,...) do{}while(0)
+#endif
    
 //////////////////////////////////////////////////////
 //   Types of Accessory Categories                  //
