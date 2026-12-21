@@ -1,0 +1,168 @@
+name: DomusKit Build
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check whitespace in changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+            if ! git rev-parse --verify --quiet "$BASE" >/dev/null; then
+              git fetch --no-tags origin "${{ github.base_ref }}:$BASE"
+            fi
+            git diff --check "$BASE...HEAD"
+          else
+            BEFORE="${{ github.event.before }}"
+            if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              git diff --check "$BEFORE" HEAD
+            elif git rev-parse --verify --quiet HEAD~1 >/dev/null; then
+              git diff --check HEAD~1 HEAD
+            else
+              echo "No previous commit available; skipping diff whitespace check."
+            fi
+          fi
+
+      - name: Install arduino-cli
+        uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: "1.6.0"
+
+      - name: Install ESP32 core
+        shell: bash
+        run: |
+          set -euo pipefail
+          arduino-cli config init --overwrite
+          arduino-cli config set board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.11
+
+      - name: Install DomusKit library
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/Arduino/libraries"
+          ln -sfn "$GITHUB_WORKSPACE" "$HOME/Arduino/libraries/DomusKit"
+
+      - name: Compile matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          SLIM_FLAGS="-DDK_ENABLE_WEBLOG=0 -DDK_ENABLE_OTA=0 -DDK_ENABLE_ETHERNET=0 -DDK_ENABLE_SPANPOINT=0 -DDK_LOG_MAX_LEVEL=0"
+          mkdir -p build-logs
+          printf 'label\tfqbn\tflash\tflash_pct\tram\tram_pct\n' > build-logs/sizes.tsv
+
+          compile_sketch() {
+            local label="$1"
+            local fqbn="$2"
+            local sketch="$3"
+            local flags="${4:-}"
+            local slug log rc
+            slug=$(printf '%s-%s' "$label" "$fqbn" | tr -c 'A-Za-z0-9._-' '_')
+            log="build-logs/${slug}.log"
+
+            echo "::group::Compile $label ($fqbn)"
+            if [ -n "$flags" ]; then
+              set +e
+              arduino-cli compile --no-color --fqbn "$fqbn" --build-property "compiler.cpp.extra_flags=$flags" "$sketch" 2>&1 | tee "$log"
+              rc=${PIPESTATUS[0]}
+              set -e
+            else
+              set +e
+              arduino-cli compile --no-color --fqbn "$fqbn" "$sketch" 2>&1 | tee "$log"
+              rc=${PIPESTATUS[0]}
+              set -e
+            fi
+            echo "::endgroup::"
+
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::Compilation failed for $label ($fqbn)"
+              return "$rc"
+            fi
+
+            local flash flash_pct ram ram_pct
+            flash=$(sed -nE 's/^Sketch uses ([0-9]+) bytes \(([0-9]+)%\).*/\1/p' "$log" | tail -n 1)
+            flash_pct=$(sed -nE 's/^Sketch uses ([0-9]+) bytes \(([0-9]+)%\).*/\2/p' "$log" | tail -n 1)
+            ram=$(sed -nE 's/^Global variables use ([0-9]+) bytes \(([0-9]+)%\).*/\1/p' "$log" | tail -n 1)
+            ram_pct=$(sed -nE 's/^Global variables use ([0-9]+) bytes \(([0-9]+)%\).*/\2/p' "$log" | tail -n 1)
+
+            if [ -z "$flash" ] || [ -z "$ram" ]; then
+              echo "::error::Could not parse memory sizes for $label ($fqbn)"
+              return 1
+            fi
+
+            printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$fqbn" "$flash" "$flash_pct" "$ram" "$ram_pct" >> build-logs/sizes.tsv
+          }
+
+          compile_sketch "src/src.ino (Default)" "esp32:esp32:esp32" "src/src.ino"
+          compile_sketch "src/src.ino (Slim)" "esp32:esp32:esp32" "src/src.ino" "$SLIM_FLAGS"
+          compile_sketch "examples/01-SimpleLightBulb" "esp32:esp32:esp32" "examples/01-SimpleLightBulb"
+          compile_sketch "examples/16-WebLog" "esp32:esp32:esp32" "examples/16-WebLog"
+          compile_sketch "examples/08-RGB_LED" "esp32:esp32:esp32" "examples/08-RGB_LED"
+          compile_sketch "examples/20-AdditionalPairing" "esp32:esp32:esp32" "examples/20-AdditionalPairing"
+          compile_sketch "examples/21-WebLogJSON" "esp32:esp32:esp32" "examples/21-WebLogJSON"
+          compile_sketch "examples/22-FW1906_6BytePixel" "esp32:esp32:esp32" "examples/22-FW1906_6BytePixel"
+
+          compile_sketch "src/src.ino (esp32s3)" "esp32:esp32:esp32s3" "src/src.ino"
+          compile_sketch "examples/01-SimpleLightBulb (esp32s3)" "esp32:esp32:esp32s3" "examples/01-SimpleLightBulb"
+
+          compile_sketch "src/src.ino (esp32c3)" "esp32:esp32:esp32c3" "src/src.ino"
+          compile_sketch "examples/01-SimpleLightBulb (esp32c3)" "esp32:esp32:esp32c3" "examples/01-SimpleLightBulb"
+
+          compile_sketch "src/src.ino (esp32c6)" "esp32:esp32:esp32c6" "src/src.ino"
+          compile_sketch "examples/01-SimpleLightBulb (esp32c6)" "esp32:esp32:esp32c6" "examples/01-SimpleLightBulb"
+
+      - name: Enforce ESP32 flash budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIMIT=1310720
+          failed=0
+          for label in "src/src.ino (Default)" "src/src.ino (Slim)"; do
+            flash=$(awk -F'\t' -v l="$label" -v f="esp32:esp32:esp32" '$1==l && $2==f {print $3}' build-logs/sizes.tsv)
+            if [ -z "$flash" ]; then
+              echo "::error::Missing size entry for $label"
+              failed=1
+              continue
+            fi
+            echo "$label: $flash / $LIMIT bytes"
+            if [ "$flash" -gt "$LIMIT" ]; then
+              echo "::error::$label exceeds flash budget ($flash > $LIMIT bytes)"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - name: Publish Flash and RAM size summary
+        if: always()
+        shell: bash
+        run: |
+          if [ ! -f build-logs/sizes.tsv ]; then
+            echo "No compile size data available." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            echo "### DomusKit Flash and RAM sizes"
+            echo ""
+            echo "| Build | FQBN | Flash (bytes) | Flash % | RAM (bytes) | RAM % |"
+            echo "|---|---|---:|---:|---:|---:|"
+            awk -F'\t' 'NR>1 {printf "| `%s` | `%s` | %s | %s%% | %s | %s%% |\n", $1, $2, $3, $4, $5, $6}' build-logs/sizes.tsv
+          } >> "$GITHUB_STEP_SUMMARY"
