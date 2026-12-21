@@ -131,6 +131,11 @@ jobs:
           compile_sketch "src/src.ino (esp32c6)" "esp32:esp32:esp32c6:PartitionScheme=min_spiffs" "src/src.ino"
           compile_sketch "examples/01-SimpleLightBulb (esp32c6)" "esp32:esp32:esp32c6:PartitionScheme=min_spiffs" "examples/01-SimpleLightBulb"
 
+          compile_sketch "firmware/DomusKitApp (esp32)" "esp32:esp32:esp32:PartitionScheme=min_spiffs" "firmware/DomusKitApp"
+          compile_sketch "firmware/DomusKitApp (esp32s3)" "esp32:esp32:esp32s3:PartitionScheme=min_spiffs" "firmware/DomusKitApp"
+          compile_sketch "firmware/DomusKitApp (esp32c3)" "esp32:esp32:esp32c3:PartitionScheme=min_spiffs" "firmware/DomusKitApp"
+          compile_sketch "firmware/DomusKitApp (esp32c6)" "esp32:esp32:esp32c6:PartitionScheme=min_spiffs" "firmware/DomusKitApp"
+
       - name: Enforce ESP32 flash budget
         shell: bash
         run: |
