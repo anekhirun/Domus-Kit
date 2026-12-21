@@ -1,6 +1,6 @@
 {
   "name": "DomusKit Plug & Play",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "home_assistant_domain": "homekit_controller",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 10,

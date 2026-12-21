@@ -2045,16 +2045,13 @@ static void startServer() {
 }
 
 static void handleStatusChange(HS_STATUS status) {
-  if (status == HS_AP_STARTED) {
-    // Free port 80 before DomusKit's built-in captive portal binds its own server.
+  if (status == HS_AP_STARTED || status == HS_AP_CONNECTED) {
     apPortalActive = true;
     stopServer();
     return;
   }
-  if (status == HS_AP_TERMINATED) {
-    apPortalActive = false;
-  }
-  if (!apPortalActive && !webServerRunning &&
+  apPortalActive = false;
+  if (!webServerRunning &&
       (status == HS_WIFI_CONNECTING || status == HS_PAIRING_NEEDED ||
        status == HS_PAIRED || status == HS_CONNECTED)) {
     // Bring the configuration/OTA web UI back on port 80 once the network is up.
