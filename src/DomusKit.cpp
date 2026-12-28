@@ -42,16 +42,6 @@
 #include <esp_app_format.h>
 #include <esp_flash.h>
 
-#if DK_ENABLE_OTA
-  #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 2)
-    #include <SHA2Builder.h>
-    typedef SHA256Builder hsOtaHash_t;
-  #else
-    #include <MD5Builder.h>
-    typedef MD5Builder hsOtaHash_t;
-  #endif
-#endif
-
 #include "DomusKit.h"
 #include "HAP.h"
 #include <mutex>
@@ -249,17 +239,32 @@ void Span::pollTask() {
   if(additionalPairing)
     getAdditionalPairing();
 
-  if(!ethernetEnabled && strlen(network.wifiData.ssid) && !(connected%2) && millis()>alarmConnect){
+#if DK_ENABLE_ETHERNET
+  if(ethernetEnabled && ethernetTimeoutEnabled && ethernetAlarm.expired()){
+#if DK_ENABLE_WEBLOG
+    addWebLog(true,"Ethernet Timed Out");
+#else
+    LOG0("Ethernet Timed Out\n");
+#endif
+    ethernetForced=false;     // allow fallback to Wi-Fi even if useEthernet() was called
+    if(ETH.started())
+      ETH.end();
+    else
+      ethernetEnabled=false;
+  }
+#endif
+
+  if(!ethernetEnabled && strlen(network.wifiData.ssid) && !(connected%2) && wifiAlarm.expired()){
 #if DK_ENABLE_WEBLOG
     if(verboseWifiReconnect)
       addWebLog(true,"Trying to connect to %s.  Waiting %ld sec...",network.wifiData.ssid,wifiTimeCounter/1000);
 #endif
     
-    alarmConnect=millis()+(wifiTimeCounter++);
+    wifiAlarm.start(wifiTimeCounter++);
     wifiBegin(network.wifiData.ssid,network.wifiData.pwd);
   }
 
-  if(rescanStatus==RESCAN_PENDING && millis()>rescanAlarm){
+  if(rescanStatus==RESCAN_PENDING && rescanAlarm.expired()){
     rescanStatus=RESCAN_RUNNING;
     LOG2("Rescanning %s for potentially better BSSID...\n",network.wifiData.ssid);
     WiFi.scanDelete();
@@ -380,15 +385,17 @@ void Span::commandMode(){
     return;
   }
   
-  LOG0("*** COMMAND MODE ***\n\n");
   int mode=1;
   boolean done=false;
+  LOG0("\n*** Command Mode: STARTED\n");
+  LOG0("   \u279f Menu Choice: %s\n",statusString(static_cast<HS_STATUS>(HS_ENTERING_CONFIG_MODE+mode)));
   setStatus(static_cast<HS_STATUS>(HS_ENTERING_CONFIG_MODE+mode));
-  unsigned long alarmTime=millis()+comModeLife;
+
+  comModeAlarm.start();
 
   while(!done){
-    if(millis()>alarmTime){
-      LOG0("*** Command Mode: Timed Out (%ld seconds)",comModeLife/1000);
+    if(comModeAlarm.expired()){
+      LOG0("*** Command Mode: TIMED OUT (%lu seconds).\n",(unsigned long)(comModeAlarm.getDelayTime()/1000));
       mode=1;
       done=true;
     } else
@@ -397,7 +404,9 @@ void Span::commandMode(){
         mode++;
         if(mode==6)
           mode=1;
+        LOG0("   \u279f Menu Choice: %s\n",statusString(static_cast<HS_STATUS>(HS_ENTERING_CONFIG_MODE+mode)));
         setStatus(static_cast<HS_STATUS>(HS_ENTERING_CONFIG_MODE+mode));
+        comModeAlarm.start();
       } else {
         done=true;
       }
@@ -406,12 +415,14 @@ void Span::commandMode(){
     resetWatchdog();
   } // while
 
+  LOG0("*** Command Mode: %s\n",statusString(static_cast<HS_STATUS>(HS_ENTERING_CONFIG_MODE+mode+5)));
   setStatus(static_cast<HS_STATUS>(HS_ENTERING_CONFIG_MODE+mode+5));
   controlButton->wait();
   
   switch(mode){
 
     case 1:
+      resetStatus();
     break;
 
     case 2:
@@ -431,19 +442,16 @@ void Span::commandMode(){
     break;    
     
   } // switch
-  
-  LOG0("*** EXITING COMMAND MODE ***\n\n");
-  resetStatus();
 }
 
 //////////////////////////////////////
 
-Span& Span::setConnectionTimes(uint32_t minTime, uint32_t maxTime, uint8_t nSteps){
+Span& Span::setConnectionTimes(uint16_t minTime, uint16_t maxTime, uint8_t nSteps){
   
   if(minTime==0 || maxTime==0 || nSteps==0)
-    LOG0("\n*** WARNING!  Call to setConnectionTimes(%ld,%ld,%d) ignored: illegal parameters\n",minTime,maxTime,nSteps);
+    LOG0("\n*** WARNING!  Call to setConnectionTimes(%d,%d,%d) ignored: illegal parameters\n",minTime,maxTime,nSteps);
   else
-    wifiTimeCounter.config(minTime*1000,maxTime*1000,nSteps);
+    wifiTimeCounter.config((uint32_t)minTime*1000UL,(uint32_t)maxTime*1000UL,nSteps);
   return(*this);
 }
 
@@ -464,9 +472,9 @@ void Span::networkCallback(const arduino_event_t &event){
         addWebLog(true,"*** WiFi Connection Lost!");
 #endif
         wifiTimeCounter.reset();
-        alarmConnect=millis();
+        wifiAlarm.start(0);
         if(rescanInitialTime>0){
-          rescanAlarm=millis()+rescanInitialTime;
+          rescanAlarm.start(rescanInitialTime);
           rescanStatus=RESCAN_PENDING;
         }
         resetStatus();
@@ -498,7 +506,7 @@ void Span::networkCallback(const arduino_event_t &event){
         if(connectionCallback)
           connectionCallback((connected+1)/2);
         if(rescanInitialTime>0){
-          rescanAlarm=millis()+rescanInitialTime;
+          rescanAlarm.start(rescanInitialTime);
           rescanStatus=RESCAN_PENDING;
         }
         resetStatus();
@@ -517,7 +525,7 @@ void Span::networkCallback(const arduino_event_t &event){
         } else {
           LOG2("Rescan completed.  No stronger signals found.\n");
           if(rescanPeriodicTime>0){
-            rescanAlarm=millis()+rescanPeriodicTime;
+            rescanAlarm.start(rescanPeriodicTime);
             rescanStatus=RESCAN_PENDING;
           } else {
             rescanStatus=RESCAN_IDLE;            
@@ -536,6 +544,11 @@ void Span::networkCallback(const arduino_event_t &event){
 
     case ARDUINO_EVENT_ETH_STOP:
       ethernetStarted=false;
+#if DK_ENABLE_WEBLOG
+      addWebLog(true,"Ethernet Interface Disabled");
+#else
+      LOG0("Ethernet Interface Disabled\n");
+#endif
       if(!ethernetForced)
         ethernetEnabled=false;
       if(connected%2){
@@ -545,7 +558,7 @@ void Span::networkCallback(const arduino_event_t &event){
 #endif
       }
       wifiTimeCounter.reset();
-      alarmConnect=millis();
+      wifiAlarm.start(0);
       resetStatus();
     break;
 
@@ -576,6 +589,8 @@ void Span::networkCallback(const arduino_event_t &event){
           connectionCallback((connected+1)/2);
         resetStatus();     
       }
+      if(ethernetTimeoutEnabled)
+        ethernetAlarm.stop();
     break;
 
     case ARDUINO_EVENT_ETH_DISCONNECTED:
@@ -586,6 +601,8 @@ void Span::networkCallback(const arduino_event_t &event){
 #endif
         resetStatus();     
       }
+      if(ethernetTimeoutEnabled)
+        ethernetAlarm.start();
     break;
 #endif
                 
@@ -694,7 +711,7 @@ void Span::configureNetwork(){
     LOG0("Starting OTA Server:    %s\n",displayName);
     LOG0("Authorization Password: ");
     if(spanOTA.auth)
-      LOG0("Enabled with %s Hash = %s\n",strlen(spanOTA.otaPwd)==32 ? "MD5" : "SHA256", spanOTA.otaPwd);
+      LOG0("Enabled with SHA256 Hash = %s\n",spanOTA.otaPwd);
     else
       LOG0("DISABLED!\n");    
     LOG0("Auto Rollback:          %s",verifyRollbackLater()?"Enabled\n\n":"Disabled\n\n");
@@ -3504,31 +3521,25 @@ int SpanOTA::init(boolean _auth, boolean _safeLoad, const char *pwd){
 
 int SpanOTA::setPassword(const char *pwd){
 
-#ifdef SHA2Builder_h
-  const int hashSize=64;
-#else
-  const int hashSize=32;
-#endif
-
   int x=0, y=0;
   sscanf(pwd,"0%*1[xX]%*[0-9A-Fa-f]%n%*c%n",&x,&y);
 
-  if(x==hashSize+2 && y==0){
-    for(int i=0;i<=hashSize;i++)
+  if(x==66 && y==0){                                  // if pwd is of form "0x" followed by exactly 64 hex characters, treat as 32-byte SHA-256 Hash
+    for(int i=0;i<=64;i++)                            // copy all characters except initial "0x", including null-terminator
       domusKit.spanOTA.otaPwd[i]=tolower(pwd[i+2]);
     return(0);
   }
 
   if(strlen(pwd)<1 || strlen(pwd)>32){
-    LOG0("\n*** WARNING: Cannot change OTA password to '%s'. Password length must be between 1 and 32 characters, or a valid %s hash.\n\n",pwd,hashSize==32?"MD5":"SHA256");
+    LOG0("\n*** WARNING: Cannot change OTA password to '%s'. Password length must be between 1 and 32 characters, or a valid SHA-256 hash.\n\n",pwd);
     return(-1);
   }
 
-  hsOtaHash_t otaPwdHash;
-  otaPwdHash.begin();
-  otaPwdHash.add(pwd);
-  otaPwdHash.calculate();
-  otaPwdHash.getChars(domusKit.spanOTA.otaPwd);
+  TempBuffer<uint8_t> tHash(32);                      // temporary buffer for storing SHA-256 results
+
+  crypto_hash_sha256(tHash,(const unsigned char *)pwd,strlen(pwd));
+  sodium_bin2hex(domusKit.spanOTA.otaPwd,65,tHash,32);
+  sodium_memzero(tHash.get(),32);
   return(0);
 }
 
@@ -3581,6 +3592,11 @@ void SpanOTA::progress(uint32_t progress, uint32_t total){
     LOG0("Checking for DomusKit Magic Cookie: %s..",spanPartition.magicCookie);
     if(strncmp(newSpanPartition.magicCookie,spanPartition.magicCookie,sizeof(spanPartition.magicCookie))){
       LOG0("  *** NOT FOUND!  ABORTING\n");
+#if DK_ENABLE_WEBLOG
+      domusKit.addWebLog(true,"OTA Magic Cookie Not Found!");
+#else
+      LOG0("OTA Magic Cookie Not Found!\n");
+#endif
       Update.abort();
     }
   }
@@ -3589,14 +3605,36 @@ void SpanOTA::progress(uint32_t progress, uint32_t total){
 ///////////////////////////////
 
 void SpanOTA::error(ota_error_t err){
-  LOG0("*** OTA Error[%u]: ", err);
-  if (err == OTA_AUTH_ERROR) LOG0("Auth Failed\n\n");
-    else if (err == OTA_BEGIN_ERROR) LOG0("Begin Failed\n\n");
-    else if (err == OTA_CONNECT_ERROR) LOG0("Connect Failed\n\n");
-    else if (err == OTA_RECEIVE_ERROR) LOG0("Receive Failed\n\n");
-    else if (err == OTA_END_ERROR) LOG0("End Failed\n\n");
-  domusKit.resetStatus();
+
+  const char *message;
+
+  switch(err){
+    case OTA_AUTH_ERROR:
+      message="Authorization Failed";
+      break;
+    case OTA_BEGIN_ERROR:
+      message="Begin Failed";
+      break;
+    case OTA_CONNECT_ERROR:
+      message="Connect Failed";
+      break;
+    case OTA_RECEIVE_ERROR:
+      message="Receive Failed";
+      break;
+    case OTA_END_ERROR:
+      message="End Failed";
+      break;
+    default:
+      message="Unknown Error";
+  }
+
+#if DK_ENABLE_WEBLOG
+  domusKit.addWebLog(true,"OTA Error[%u]: %s",err,message);
+#else
+  LOG0("OTA Error[%u]: %s\n",err,message);
+#endif
   otaPercent=0;
+  domusKit.resetStatus();
 }
 
 #else

@@ -55,7 +55,7 @@ DomusKit exposes a service-centric C++ API for building custom HAP-R2 accessorie
 | Component | Requirement |
 |---|---|
 | **Supported Chips** | **ESP32, ESP32-S2, ESP32-S3, ESP32-C3, ESP32-C5, ESP32-C6** |
-| **Arduino-ESP32 Core** | **>= 3.3.0** (tested with **3.3.11**) |
+| **Arduino-ESP32 Core** | **>= 3.3.9** (tested with **3.3.11**) |
 | **Partition Scheme** | **Default 4MB with spiffs (1.3MB APP)** for the C++ core on ESP32/S3, or **Minimal SPIFFS (1.9MB APP with OTA)** for `DomusKitApp` and RISC-V C3/C6 |
 | **Apple Home Hub** | **HomePod / HomePod mini / Apple TV** required for full HomeKit automation and remote access |
 

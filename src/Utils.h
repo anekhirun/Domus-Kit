@@ -106,6 +106,64 @@ class TempBuffer {
 };
 
 ////////////////////////////////
+//         HS_Alarm           //
+////////////////////////////////
+
+class HS_Alarm {
+
+  boolean started=false;
+  uint32_t delayTime=0;
+  uint32_t startTime=0;
+
+  public:
+
+  HS_Alarm() {}                                               // default constructor
+
+  explicit HS_Alarm(uint32_t dTime, boolean _start=true){     // preset constructor - alarm is either started with (the default), or set to, `dTime`
+    if(_start)
+      start(dTime);
+    else
+      set(dTime);
+  }
+
+  void start(uint32_t dTime){                                 // alarm is set to `dTime` and started
+    delayTime=dTime;
+    started=true;
+    startTime=millis();
+  }
+
+  void set(uint32_t dTime){                                   // alarm is set to `dTime` and stopped
+    delayTime=dTime;
+    started=false;
+  }
+
+  void start(){                                               // alarm is set to last-saved delay and started
+    start(delayTime);
+  }
+
+  void stop(){                                                // alarm is stopped
+    started=false;
+  }
+
+  boolean isStarted() const { return started; }               // returns true if alarm is currently started
+
+  boolean expired(){                                          // returns true if alarm is expired, else returns false
+    if(started && (uint32_t)(millis()-startTime)>=delayTime){
+      started=false;
+      return true;
+    }
+    return false;
+  }
+
+  uint32_t getDelayTime() const { return delayTime; }         // returns last-saved delay
+
+  uint32_t getRemainingTime() const {                         // returns zero if alarm is expired or not started, else returns remaining time
+    uint32_t delta=millis()-startTime;
+    return(!started || delta>=delayTime ? 0 : delayTime-delta);
+  }
+};
+
+////////////////////////////////
 //         PushButton         //
 ////////////////////////////////
 
@@ -114,9 +172,9 @@ class PushButton{
   int status;
   int toggleStatus;
   boolean doubleCheck;
-  uint32_t singleAlarm;
-  uint32_t doubleAlarm;
-  uint32_t longAlarm;
+  HS_Alarm singlePressAlarm;
+  HS_Alarm doublePressAlarm;
+  HS_Alarm longPressAlarm;
   
 #if SOC_TOUCH_SENSOR_SUPPORTED
   static touch_value_t threshold;
