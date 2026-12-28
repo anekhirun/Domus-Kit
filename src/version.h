@@ -34,7 +34,7 @@
  
 #define     DK_MAJOR  0
 #define     DK_MINOR  4
-#define     DK_PATCH  0
+#define     DK_PATCH  1
 #define     DK_EXTENSION  ""
 
 #define     HS_MAJOR  DK_MAJOR
