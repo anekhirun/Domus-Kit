@@ -258,7 +258,7 @@ struct SpanWebLog{                            // optional web status/log data
 
 struct SpanOTA{                               // manages OTA process
   
-  char otaPwd[65]="";                         // room for either MD5 or SHA256 Hash of OTA password, represented as a string of LOWERCASE hexidecimal characters
+  char otaPwd[65]="";                         // room for 32-byte SHA-256 Hash of OTA password, represented as a null-terminated string of LOWERCASE hexidecimal characters
 
   static boolean enabled;                     // enables OTA - default if not enabled
   static boolean auth;                        // indicates whether OTA password is required
@@ -313,6 +313,8 @@ class Span{
   uint8_t rebootCount=0;                        // counts number of times device was rebooted (used in optional Reboot callback)
   uint32_t rebootCallbackTime;                  // length of time to wait (in milliseconds) before calling optional Reboot callback
   boolean ethernetEnabled=false;                // flag to indicate whether Ethernet is being used instead of WiFi
+  HS_Alarm ethernetAlarm;                       // optional alarm to trigger Ethernet Timeout
+  boolean ethernetTimeoutEnabled=false;         // flag to indicate whether Ethernet timeout is enabled
   boolean ethernetForced=false;                 // flag to indicate useEthernet() was explicitly called
   boolean ethernetStarted=false;                // flag to indicate Ethernet interface has started
   boolean initialPollingCompleted=false;        // flag to indicate whether polling task has initially completed
@@ -332,9 +334,9 @@ class Span{
   boolean nvsCharPending=false;                 // a Characteristic marks nvsDirty and waits for nvsSaveDelayMs
   unsigned long nvsLastDirtyMs=0;               // millis() of last delayed Characteristic change
 
-  int connected=0;                              // WiFi connection status (increments upon each connect and disconnect)
+  int connected=0;                              // network (either WiFi or Ethernet) connection status (increments upon each connect and disconnect)
   HS_ExpCounter wifiTimeCounter;                // exponentially-increasing wait time counter between WiFi connection attempts
-  unsigned long alarmConnect=0;                 // time after which WiFi connection attempt should be tried again
+  HS_Alarm wifiAlarm{0};                        // alarm to trigger WiFi connection attempt - set to zero millis and start
 
   static constexpr char delims[]="\"{[:,]}"; 
   static const uint8_t DELIM = 0xF5;
@@ -345,7 +347,7 @@ class Span{
   uint32_t rescanInitialTime=0;
   uint32_t rescanPeriodicTime=0;
   int rescanThreshold;
-  unsigned long rescanAlarm;
+  HS_Alarm rescanAlarm;
   enum {RESCAN_IDLE, RESCAN_PENDING, RESCAN_RUNNING} rescanStatus=RESCAN_IDLE;
   unordered_map<string, string> bssidNames;
   
@@ -354,7 +356,7 @@ class Span{
   char activeSetupCode[9]="";                                 // known active 8-digit Setup Code ("" if unknown)
   uint16_t autoOffLED=0;                                      // automatic turn-off duration (in seconds) for Status LED
   int logLevel=DEFAULT_LOG_LEVEL;                             // level for writing out log messages to serial monitor
-  unsigned long comModeLife=DEFAULT_COMMAND_TIMEOUT*1000;     // length of time (in milliseconds) to keep Command Mode alive before resuming normal operations
+  HS_Alarm comModeAlarm{DEFAULT_COMMAND_TIMEOUT*1000,false};  // alarm to trigger Command Mode Timeout
   unsigned long cbComTime=DEFAULT_CB_COMMAND_TIME;            // time (in milliseconds) for Control Button to trigger Command Mode enter/exit
   unsigned long cbResTime=DEFAULT_CB_RESET_TIME;              // time (in milliseconds) for Control Button to trigger Factory Reset
   uint16_t tcpPortNum=DEFAULT_TCP_PORT;                       // port for TCP communications between HomeKit and DomusKit
@@ -484,8 +486,8 @@ class Span{
 
   Span& setApSSID(const char *ssid){network.apSSID=ssid;return(*this);}                  // sets Access Point SSID
   Span& setApPassword(const char *pwd){network.apPassword=pwd;return(*this);}            // sets Access Point Password
-  Span& setApTimeout(uint16_t nSec){network.lifetime=nSec*1000;return(*this);}           // sets Access Point Timeout (seconds)
-  Span& setCommandTimeout(uint16_t nSec){comModeLife=nSec*1000;return(*this);}           // sets Command Mode Timeout (seconds)
+  Span& setApTimeout(uint16_t nSec){network.apAlarm.set((uint32_t)nSec*1000UL);return(*this);}  // sets Access Point Timeout (seconds)
+  Span& setCommandTimeout(uint16_t nSec){comModeAlarm.set((uint32_t)nSec*1000UL);return(*this);} // sets Command Mode Timeout (seconds)
   Span& setLogLevel(int level){logLevel=level;return(*this);}                            // sets Log Level for log messages (0=baseline, 1=intermediate, 2=all, -1=disable all serial input/output)
   int getLogLevel(){return(logLevel);}                                                   // get Log Level
   Span& setSerialInputDisable(boolean val){serialInputDisabled=val;return(*this);}       // sets whether serial input is disabled (true) or enabled (false)
@@ -499,7 +501,7 @@ class Span{
   Span& setApFunction(void (*f)()){apFunction=f;return(*this);}                          // sets an optional user-defined function to call when activating the WiFi Access Point  
   Span& enableAutoStartAP(){autoStartAPEnabled=true;return(*this);}                      // enables auto start-up of Access Point when WiFi Credentials not found
   Span& setWifiCredentials(const char *ssid, const char *pwd);                           // sets WiFi Credentials
-  Span& setConnectionTimes(uint32_t minTime, uint32_t maxTime, uint8_t nSteps);          // sets min/max WiFi connection times (in seconds) and number of steps
+  Span& setConnectionTimes(uint16_t minTime, uint16_t maxTime, uint8_t nSteps);          // sets min/max WiFi connection times (in seconds) and number of steps
   std::pair<HS_STATUS,uint32_t> getStatus();                                             // returns current DomusKit status and duration
   void resetStatusDuration();                                                            // resets DomusKit status duration to zero
   Span& setStatusCallback(void (*f)(HS_STATUS status)){statusCallback=f;return(*this);}  // sets an optional user-defined function to call when DomusKit status changes
@@ -525,8 +527,19 @@ class Span{
   Span& setPollingCallback(void (*f)()){pollingCallback=f;return(*this);}                // sets an optional user-defined function to call upon INITIAL completion of the polling task (only called once)
 #if DK_ENABLE_ETHERNET
   Span& useEthernet(){ethernetForced=true;ethernetEnabled=true;return(*this);}          // force use of Ethernet instead of WiFi, even if ETH not called or Ethernet card not detected
+  Span& setEthernetTimeout(uint16_t nSec){                                              // sets optional Ethernet Timeout (seconds); if triggered Ethernet interface is disabled and DomusKit switches to WiFi
+    if(nSec>0){
+      ethernetTimeoutEnabled=true;
+      ethernetAlarm.start((uint32_t)nSec*1000UL);
+    } else {
+      ethernetTimeoutEnabled=false;
+      ethernetAlarm.stop();
+    }
+    return(*this);
+  }
 #else
   Span& useEthernet(){return(*this);}                                                    // no-op when Ethernet is compiled out
+  Span& setEthernetTimeout(uint16_t nSec){(void)nSec;return(*this);}                    // no-op when Ethernet is compiled out
 #endif
   boolean usingEthernet(){return(ethernetEnabled);}                                      // returns true if Ethernet is being used, else false if WiFi is being used
   Span& forceNewConfigNumber(){forceConfigIncrement=true;return(*this);}                 // force configuration increment when updateDatabase() is called even if database has not changed 
@@ -603,9 +616,9 @@ class Span{
   Span& setTimeServerTimeout(uint32_t tSec){(void)tSec;return(*this);}                   // Web Log compiled out
 #endif
   
-  Span& enableWiFiRescan(uint32_t iTime=1, uint32_t pTime=0, int thresh=3){              // enables periodic WiFi rescan to search for stronger BSSID
-    rescanInitialTime=iTime*60000;
-    rescanPeriodicTime=pTime*60000;
+  Span& enableWiFiRescan(uint16_t iTime=1, uint16_t pTime=0, int thresh=3){              // enables periodic WiFi rescan to search for stronger BSSID
+    rescanInitialTime=(uint32_t)iTime*60000UL;
+    rescanPeriodicTime=(uint32_t)pTime*60000UL;
     rescanThreshold=thresh;
     return(*this);
   }
@@ -1055,11 +1068,7 @@ class SpanPoint {
   static uint8_t nextChannel();
   
 
-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
   static void dataSent(const esp_now_send_info_t *mac, esp_now_send_status_t status) {
-#else
-  static void dataSent(const uint8_t *mac, esp_now_send_status_t status) {
-#endif
     xQueueOverwrite( statusQueue, &status );
   }
   

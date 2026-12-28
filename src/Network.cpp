@@ -616,12 +616,12 @@ void Network_HS::apConfigure(){
 #endif
   apServer.begin();
 
-  alarmTimeOut=millis()+lifetime;            // Access Point will shut down when alarmTimeOut is reached
-  apStatus=0;                                // status will be "timed out" unless changed
+  LOG0("\nAccess Point Ready.  Terminating in %lu seconds\n",(unsigned long)(apAlarm.getDelayTime()/1000));
 
-  LOG0("\nReady.\n");
+  apAlarm.start();                            // Access Point will shut down when timeout is reached
+  apStatus=0;                                 // status will be "timed out" unless changed
 
-  while(1){                                  // loop until we get timed out (which will be accelerated if save/cancel selected)
+  while(!apAlarm.expired()){                  // loop until we get timed out (which will be accelerated if save/cancel selected)
 
     domusKit.resetWatchdog();
 
@@ -633,26 +633,6 @@ void Network_HS::apConfigure(){
       dnsUdp.stop();
 #endif
       domusKit.reboot();
-    }
-
-    if(millis()>alarmTimeOut){
-#if DK_ENABLE_CAPTIVE_DNS
-      dnsUdp.stop();
-#endif
-      WiFi.softAPdisconnect(true);           // terminate connections and shut down captive access point
-      delay(100);
-      if(apStatus==1){
-        LOG0("\n*** Access Point: Exiting and Saving Settings\n\n");
-        return;
-      } else {
-        if(apStatus==0)
-          LOG0("\n*** Access Point: Timed Out (%ld seconds).",lifetime/1000);
-        else 
-          LOG0("\n*** Access Point: Configuration Cancelled.");
-        LOG0("  Restarting...\n\n");
-        domusKit.setStatus(HS_AP_TERMINATED);
-        domusKit.reboot();
-      }
     }
 
 #if DK_ENABLE_CAPTIVE_DNS
@@ -717,8 +697,25 @@ void Network_HS::apConfigure(){
     } // process Client
 
     domusKit.resetWatchdog();
-  } // while 1
+  } // AP loop
 
+#if DK_ENABLE_CAPTIVE_DNS
+  dnsUdp.stop();
+#endif
+  WiFi.softAPdisconnect(true);           // terminate connections and shut down captive access point
+  delay(100);
+  if(apStatus==1){
+    LOG0("\n*** Access Point: Exiting and Saving Settings\n\n");
+    return;
+  } else {
+    if(apStatus==0)
+      LOG0("\n*** Access Point: Timed Out (%lu seconds).",(unsigned long)(apAlarm.getDelayTime()/1000));
+    else
+      LOG0("\n*** Access Point: Configuration Cancelled.");
+    LOG0("  Restarting...\n\n");
+    domusKit.setStatus(HS_AP_TERMINATED);
+    domusKit.reboot();
+  }
 }
 
 ///////////////////////////////
@@ -837,10 +834,11 @@ void Network_HS::processRequest(char *body, char *formData){
       messageBody+=waitStr;
       messageBody+=portalBi(" วินาที เพื่อตรวจสอบการเชื่อมต่อ"," seconds to check for a connection.");
       messageBody+="</p>";
-      if((long)(alarmTimeOut-millis())>0){
+      uint32_t remaining=apAlarm.getRemainingTime();
+      if(remaining>0){
         messageBody+="<p class=\"center\">";
         messageBody+=portalBi("Access Point จะปิดใน ","Access Point closes in ");
-        messageBody+=(unsigned int)((alarmTimeOut-millis())/1000);
+        messageBody+=(unsigned int)(remaining/1000);
         messageBody+=portalBi(" วินาที"," seconds");
         messageBody+="</p>";
       }
@@ -861,7 +859,7 @@ void Network_HS::processRequest(char *body, char *formData){
       }
       if(apStatus!=1){
         apStatus=1;
-        alarmTimeOut=millis()+120000;                   // keep success/QR page available for 2 minutes
+        apAlarm.start(120000);                          // keep success/QR page available for 2 minutes
       }
 
       const char *code=domusKit.getSetupCode();
@@ -943,7 +941,7 @@ void Network_HS::processRequest(char *body, char *formData){
       messageBody+="</h1><p class=\"center\">";
       messageBody+=portalBi("อุปกรณ์กำลังรีสตาร์ท...","Restarting DomusKit...");
       messageBody+="</p>";
-      alarmTimeOut=millis()+2000;
+      apAlarm.start(2000);
       apStatus=1;
     }
 
@@ -955,7 +953,7 @@ void Network_HS::processRequest(char *body, char *formData){
     messageBody+="</h1><p class=\"center\">";
     messageBody+=portalBi("อุปกรณ์กำลังรีสตาร์ท...","Restarting DomusKit...");
     messageBody+="</p>";
-    alarmTimeOut=millis()+2000;
+    apAlarm.start(2000);
     apStatus=-1;
 
   } else {

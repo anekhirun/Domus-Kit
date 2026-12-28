@@ -26,7 +26,8 @@
  ********************************************************************************/
 
 // Host tests for DomusKitApp v0.4.0 AppConfig (backward-compatible JSON/NVS,
-// all 11 channel types, GPIO safety rules) and AppSensors pure decoders.
+// all 11 channel types, GPIO safety rules), AppSensors pure decoders, and
+// DomusKit core HS_Alarm (including 32-bit millis() rollover).
 //
 // Build (MinGW g++):
 //   g++ -std=c++17 -DDK_HOST_TEST -DCONFIG_IDF_TARGET_ESP32 -Wall -Wextra
@@ -44,9 +45,17 @@
 #include "AppSensors.h"
 #include "AppCurtainLogic.h"
 #include "AppBackup.h"
+#include "../../src/Utils.h"
 
 static int g_checks = 0;
 static int g_failures = 0;
+
+// Mocked millis() for HS_Alarm wrap-around tests (src/Utils.h).
+static uint32_t g_fakeMillis = 0;
+
+uint32_t millis() {
+  return g_fakeMillis;
+}
 
 #define CHECK(cond)                                                     \
   do {                                                                  \
@@ -1031,7 +1040,114 @@ static void testBackupJsonParsing() {
                             pairingOut, sizeof(pairingOut), err, sizeof(err)));
 }
 
+static void testHsAlarm() {
+  // Default constructor: stopped, zero delay, never expires.
+  g_fakeMillis = 0x00001000UL;
+  HS_Alarm a;
+  CHECK(!a.isStarted());
+  CHECK(a.getDelayTime() == 0);
+  CHECK(a.getRemainingTime() == 0);
+  CHECK(!a.expired());
+  CHECK(!a.isStarted());
+
+  // Preset constructor: started with delay; expires once at the exact deadline.
+  g_fakeMillis = 1000;
+  HS_Alarm b(500);
+  CHECK(b.isStarted());
+  CHECK(b.getDelayTime() == 500);
+  CHECK(b.getRemainingTime() == 500);
+  g_fakeMillis = 1000 + 499;
+  CHECK(b.getRemainingTime() == 1);
+  CHECK(!b.expired());
+  CHECK(b.isStarted());
+  g_fakeMillis = 1000 + 500;
+  CHECK(b.expired());
+  CHECK(!b.isStarted());
+  CHECK(b.getRemainingTime() == 0);
+  CHECK(!b.expired());  // one-shot expiry
+
+  // Preset constructor with _start=false: set() stores delay without starting.
+  g_fakeMillis = 2000;
+  HS_Alarm c(2500, false);
+  CHECK(!c.isStarted());
+  CHECK(c.getDelayTime() == 2500);
+  CHECK(c.getRemainingTime() == 0);
+  g_fakeMillis = 9999;
+  CHECK(!c.expired());
+  c.start();  // start() reuses the previously set delay from the current millis()
+  CHECK(c.isStarted());
+  CHECK(c.getRemainingTime() == 2500);
+  g_fakeMillis = 9999 + 2499;
+  CHECK(!c.expired());
+  g_fakeMillis = 9999 + 2500;
+  CHECK(c.expired());
+
+  // stop() prevents expiry; start(dTime) replaces delay; set() stops; start() restarts.
+  g_fakeMillis = 10000;
+  HS_Alarm d;
+  d.start(100);
+  g_fakeMillis = 10050;
+  CHECK(d.getRemainingTime() == 50);
+  d.stop();
+  CHECK(!d.isStarted());
+  CHECK(d.getRemainingTime() == 0);
+  g_fakeMillis = 20000;
+  CHECK(!d.expired());
+  CHECK(!d.isStarted());
+  d.start(300);
+  CHECK(d.isStarted());
+  CHECK(d.getDelayTime() == 300);
+  CHECK(d.getRemainingTime() == 300);
+  g_fakeMillis = 20000 + 100;
+  d.start();
+  CHECK(d.getRemainingTime() == 300);
+  d.set(75);
+  CHECK(!d.isStarted());
+  CHECK(d.getDelayTime() == 75);
+  CHECK(d.getRemainingTime() == 0);
+  g_fakeMillis = 50000;
+  CHECK(!d.expired());
+  d.start();
+  CHECK(d.getRemainingTime() == 75);
+  g_fakeMillis = 50000 + 74;
+  CHECK(!d.expired());
+  g_fakeMillis = 50000 + 75;
+  CHECK(d.expired());
+
+  // 32-bit millis() rollover: 0xFFFFFFF0 -> 0x00000020 is 48 ms elapsed.
+  g_fakeMillis = 0xFFFFFFF0UL;
+  HS_Alarm w(64);
+  CHECK(w.isStarted());
+  CHECK(w.getDelayTime() == 64);
+  CHECK(w.getRemainingTime() == 64);
+  g_fakeMillis = 0x00000020UL;
+  CHECK(!w.expired());
+  CHECK(w.isStarted());
+  CHECK(w.getRemainingTime() == 16);
+  g_fakeMillis = 0x0000002FUL;  // 63 ms elapsed across rollover
+  CHECK(!w.expired());
+  CHECK(w.getRemainingTime() == 1);
+  g_fakeMillis = 0x00000030UL;  // 64 ms elapsed across rollover
+  CHECK(w.expired());
+  CHECK(!w.isStarted());
+  CHECK(w.getRemainingTime() == 0);
+
+  // Expiry exactly at 0x00000020 after a 48 ms delay spanning rollover.
+  g_fakeMillis = 0xFFFFFFF0UL;
+  HS_Alarm w2(48);
+  CHECK(!w2.expired());
+  g_fakeMillis = 0x00000020UL;
+  CHECK(w2.expired());
+
+  // A stopped alarm across rollover never expires.
+  g_fakeMillis = 0xFFFFFFF0UL;
+  HS_Alarm w3(10, false);
+  g_fakeMillis = 0x00000020UL;
+  CHECK(!w3.expired());
+}
+
 int main() {
+  testHsAlarm();
   testV030BackwardCompatibility();
   testAllChannelTypesRoundTrip();
   testFourThaiChannelsCompactJson();
